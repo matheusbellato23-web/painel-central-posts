@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Lock,
-  Mail,
+  User,
   ArrowRight,
   AlertCircle,
   Loader2,
@@ -15,7 +15,8 @@ import {
 } from 'lucide-react'
 import { apiUrl } from '@/lib/base-path'
 
-const REMEMBER_EMAIL_KEY = 'central_posts_remembered_email'
+const REMEMBER_LOGIN_KEY = 'central_posts_remembered_login'
+const LEGACY_REMEMBER_EMAIL_KEY = 'central_posts_remembered_email'
 
 const WORKFLOW_ITEMS = [
   {
@@ -37,12 +38,12 @@ const WORKFLOW_ITEMS = [
 
 export default function LoginPage() {
   const router = useRouter()
-  const emailRef = useRef<HTMLInputElement | null>(null)
+  const identifierRef = useRef<HTMLInputElement | null>(null)
   const passwordRef = useRef<HTMLInputElement | null>(null)
 
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [rememberEmail, setRememberEmail] = useState(true)
+  const [rememberLogin, setRememberLogin] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
   const [capsLockOn, setCapsLockOn] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
@@ -58,13 +59,15 @@ export default function LoginPage() {
       .catch(() => {})
 
     try {
-      const saved = localStorage.getItem(REMEMBER_EMAIL_KEY)
+      const saved =
+        localStorage.getItem(REMEMBER_LOGIN_KEY) ||
+        localStorage.getItem(LEGACY_REMEMBER_EMAIL_KEY)
       if (saved) {
-        setEmail(saved)
-        setRememberEmail(true)
+        setIdentifier(saved)
+        setRememberLogin(true)
         setTimeout(() => passwordRef.current?.focus(), 60)
       } else {
-        setTimeout(() => emailRef.current?.focus(), 60)
+        setTimeout(() => identifierRef.current?.focus(), 60)
       }
     } catch {}
 
@@ -84,24 +87,25 @@ export default function LoginPage() {
     setError('')
     setLoading(true)
 
-    const cleanEmail = email.trim()
+    const cleanIdentifier = identifier.trim()
     try {
-      if (rememberEmail && cleanEmail) {
-        localStorage.setItem(REMEMBER_EMAIL_KEY, cleanEmail)
+      if (rememberLogin && cleanIdentifier) {
+        localStorage.setItem(REMEMBER_LOGIN_KEY, cleanIdentifier)
       } else {
-        localStorage.removeItem(REMEMBER_EMAIL_KEY)
+        localStorage.removeItem(REMEMBER_LOGIN_KEY)
       }
+      localStorage.removeItem(LEGACY_REMEMBER_EMAIL_KEY)
     } catch {}
 
     try {
       const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail, password }),
+        body: JSON.stringify({ identifier: cleanIdentifier, password }),
       })
       const data = await res.json()
       if (!res.ok) {
-        setError(data.error || 'E-mail ou senha incorretos.')
+        setError(data.error || 'Login ou senha incorretos.')
         setLoading(false)
         return
       }
@@ -220,25 +224,28 @@ export default function LoginPage() {
 
             <div>
               <label
-                htmlFor="login-email"
+                htmlFor="login-identifier"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                E-mail
+                Login ou e-mail
               </label>
               <div className="relative">
-                <Mail
+                <User
                   size={15}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
                 />
                 <input
-                  ref={emailRef}
-                  id="login-email"
-                  type="email"
+                  ref={identifierRef}
+                  id="login-identifier"
+                  type="text"
                   required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="seu@email.com.br"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="ex: shirlei ou seu@email.com.br"
                   className="w-full pl-9 pr-3 py-2.5 text-sm rounded-md border border-slate-300 bg-white text-ink placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-shadow"
                 />
               </div>
@@ -291,11 +298,11 @@ export default function LoginPage() {
             <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none pt-0.5">
               <input
                 type="checkbox"
-                checked={rememberEmail}
-                onChange={(e) => setRememberEmail(e.target.checked)}
+                checked={rememberLogin}
+                onChange={(e) => setRememberLogin(e.target.checked)}
                 className="rounded border-slate-300 text-primary focus:ring-primary"
               />
-              <span>Lembrar meu e-mail neste navegador</span>
+              <span>Lembrar meu login neste navegador</span>
             </label>
 
             <button
@@ -333,8 +340,9 @@ export default function LoginPage() {
             {showHelp && (
               <div className="mt-2.5 p-3 rounded-md bg-slate-50 border border-border text-[11px] text-slate-600 leading-relaxed">
                 Caso ainda não tenha sua senha ou precise redefinir o acesso, solicite ao administrador da plataforma em{' '}
-                <strong className="text-ink">Configurações → Equipe</strong>. No primeiro acesso em servidor novo, o usuário inicial é criado automaticamente pelas variáveis{' '}
-                <code className="font-mono text-[10px]">ADMIN_EMAIL</code> e{' '}
+                <strong className="text-ink">Configurações → Equipe</strong> (não é necessário informar e-mail ao criar novos usuários). No primeiro acesso em servidor novo, o usuário inicial é criado pelas variáveis{' '}
+                <code className="font-mono text-[10px]">ADMIN_USERNAME</code> (ou{' '}
+                <code className="font-mono text-[10px]">ADMIN_EMAIL</code>) e{' '}
                 <code className="font-mono text-[10px]">ADMIN_PASSWORD</code>.
               </div>
             )}

@@ -9,20 +9,32 @@ import {
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}))
-    const email = String(body.email || '').trim().toLowerCase()
+    const rawIdentifier = String(
+      body.identifier ?? body.login ?? body.username ?? body.email ?? ''
+    )
+      .trim()
+      .toLowerCase()
+    const identifier =
+      rawIdentifier.startsWith('@') && !rawIdentifier.slice(1).includes('@')
+        ? rawIdentifier.slice(1)
+        : rawIdentifier
     const password = String(body.password || '')
 
-    if (!email || !password) {
+    if (!identifier || !password) {
       return NextResponse.json(
-        { error: 'Informe e-mail e senha para entrar.' },
+        { error: 'Informe login (ou e-mail) e senha para entrar.' },
         { status: 400 }
       )
     }
 
-    const user = await prisma.user.findUnique({ where: { email } })
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [{ username: identifier }, { email: identifier }],
+      },
+    })
     if (!user) {
       return NextResponse.json(
-        { error: 'E-mail ou senha inválidos.' },
+        { error: 'Login ou senha inválidos.' },
         { status: 401 }
       )
     }
@@ -30,15 +42,17 @@ export async function POST(request: Request) {
     const valid = await comparePassword(password, user.password)
     if (!valid) {
       return NextResponse.json(
-        { error: 'E-mail ou senha inválidos.' },
+        { error: 'Login ou senha inválidos.' },
         { status: 401 }
       )
     }
 
+    const displayName = user.name || user.username || 'Shirlei'
     const token = await createSessionToken({
       userId: user.id,
+      username: user.username,
       email: user.email,
-      name: user.name || 'Shirlei',
+      name: displayName,
       role: user.role,
     })
 
@@ -51,8 +65,9 @@ export async function POST(request: Request) {
       ok: true,
       user: {
         id: user.id,
+        username: user.username,
         email: user.email,
-        name: user.name || 'Shirlei',
+        name: displayName,
         role: user.role,
         onboardingDismissed: user.onboardingDismissed,
       },

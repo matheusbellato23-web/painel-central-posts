@@ -49,7 +49,8 @@ const NAV_GROUPS = [
 
 interface CurrentUser {
   id: string
-  email: string
+  username?: string | null
+  email?: string | null
   name: string
   role: string
   onboardingDismissed?: boolean
@@ -303,7 +304,11 @@ export default function PortalShell({ children }: { children: React.ReactNode })
           <Link
             href="/configuracoes"
             onClick={() => setMobileOpen(false)}
-            title={collapsed ? `${user.name} (${user.email})` : undefined}
+            title={
+              collapsed
+                ? `${user.name} (${user.username ? `@${user.username}` : user.email || user.role})`
+                : undefined
+            }
             className={`flex items-center rounded-md text-xs text-slate-200 hover:bg-slate-800 transition-colors ${
               collapsed ? 'justify-center p-2' : 'gap-2.5 px-2.5 py-2'
             }`}
@@ -314,7 +319,9 @@ export default function PortalShell({ children }: { children: React.ReactNode })
             {!collapsed && (
               <div className="min-w-0">
                 <p className="font-semibold text-white truncate">{user.name}</p>
-                <p className="text-[10px] text-slate-400 truncate">{user.email}</p>
+                <p className="text-[10px] text-slate-400 truncate">
+                  {user.username ? `@${user.username}` : user.email || user.role}
+                </p>
               </div>
             )}
           </Link>

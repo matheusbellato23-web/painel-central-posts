@@ -21,7 +21,7 @@ Acesse `http://localhost:3000`.
 
 ### Credenciais Iniciais (Seed)
 Definidas no `.env` (padrão local):
-- **E-mail**: `shirlei@centralposts.com.br`
+- **Login**: `shirlei` *(ou `shirlei@centralposts.com.br` quando `ADMIN_EMAIL` estiver configurado)*
 - **Senha**: `Shirlei@2026`
 
 ## Deploy no Coolify
@@ -31,7 +31,7 @@ Definidas no `.env` (padrão local):
 3. Defina as variáveis de ambiente no Coolify:
    - `DATABASE_URL="file:/app/data/central.db"`
    - `JWT_SECRET="<chave-aleatoria-longa>"`
-   - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`
+   - `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME` *(e `ADMIN_EMAIL` opcional)*
    - `NEXT_PUBLIC_BASE_PATH="/portal/admin"` (padrão no `Dockerfile` para `https://webcolabs.com.br/portal/admin`; defina `""` na build variable se for usar domínio raiz)
    - No campo **Domains** do Coolify, informe sempre com `https://` (ex.: `https://webcolabs.com.br/portal/admin`) e **Ports Exposes** = `3000`.
 4. Caso use subpath no Traefik/Coolify, o servidor customizado (`server.js`) compatibiliza rotas com ou sem strip-prefix automaticamente.

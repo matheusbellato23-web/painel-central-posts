@@ -24,20 +24,25 @@ interface CategoryItem {
 interface TeamUser {
   id: string
   name: string | null
-  email: string
+  username: string | null
+  email: string | null
   role: string
 }
 
 export default function ConfiguracoesPage() {
   const [name, setName] = useState('')
+  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [categories, setCategories] = useState<CategoryItem[]>([])
   const [newCatName, setNewCatName] = useState('')
   const [users, setUsers] = useState<TeamUser[]>([])
   const [newUserName, setNewUserName] = useState('')
+  const [newUserUsername, setNewUserUsername] = useState('')
   const [newUserEmail, setNewUserEmail] = useState('')
   const [newUserPass, setNewUserPass] = useState('')
+  const [newUserRole, setNewUserRole] = useState<'EDITOR' | 'ADMIN'>('EDITOR')
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null)
   const [savingProfile, setSavingProfile] = useState(false)
 
@@ -50,6 +55,8 @@ export default function ConfiguracoesPage() {
     if (meRes.ok) {
       const md = await meRes.json()
       setName(md.user?.name || '')
+      setUsername(md.user?.username || '')
+      setEmail(md.user?.email || '')
     }
     if (catRes.ok) {
       const cd = await catRes.json()
@@ -75,15 +82,20 @@ export default function ConfiguracoesPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
+          username,
+          email,
           ...(newPassword ? { currentPassword, newPassword } : {}),
         }),
       })
       const d = await res.json()
       if (!res.ok) throw new Error(d.error || 'Erro ao atualizar perfil.')
+      setUsername(d.user?.username || '')
+      setEmail(d.user?.email || '')
       setCurrentPassword('')
       setNewPassword('')
       setFeedback({ type: 'ok', msg: 'Perfil atualizado.' })
       window.dispatchEvent(new Event('central-shell-refresh'))
+      loadAll()
     } catch (err: any) {
       setFeedback({ type: 'err', msg: err?.message || 'Erro ao atualizar.' })
     } finally {
@@ -118,9 +130,10 @@ export default function ConfiguracoesPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: newUserName,
+        username: newUserUsername,
         email: newUserEmail,
         password: newUserPass,
-        role: 'EDITOR',
+        role: newUserRole,
       }),
     })
     const d = await res.json()
@@ -129,9 +142,11 @@ export default function ConfiguracoesPage() {
       return
     }
     setNewUserName('')
+    setNewUserUsername('')
     setNewUserEmail('')
     setNewUserPass('')
-    setFeedback({ type: 'ok', msg: 'Usuário adicionado.' })
+    setNewUserRole('EDITOR')
+    setFeedback({ type: 'ok', msg: 'Usuário adicionado com sucesso.' })
     loadAll()
   }
 
@@ -182,6 +197,33 @@ export default function ConfiguracoesPage() {
               onChange={(e) => setName(e.target.value)}
               className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
             />
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Login de acesso
+              </label>
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="ex: shirlei"
+                className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                E-mail <span className="font-normal text-slate-400">(opcional)</span>
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Deixe vazio se preferir"
+                className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+              />
+            </div>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
@@ -281,61 +323,118 @@ export default function ConfiguracoesPage() {
 
       {/* Team Users */}
       <div className="bg-white rounded-lg border border-border p-4 space-y-4">
-        <div className="flex items-center gap-2 border-b border-border pb-2">
-          <Users size={15} className="text-primary" />
-          <h2 className="text-sm font-bold text-ink">Equipe / Acessos ao Painel</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+          <div className="flex items-center gap-2">
+            <Users size={15} className="text-primary" />
+            <h2 className="text-sm font-bold text-ink">Equipe / Acessos ao Painel</h2>
+          </div>
+          <span className="text-[11px] text-slate-500">
+            Crie acessos apenas com login e senha — o e-mail é opcional.
+          </span>
         </div>
 
-        <form onSubmit={handleCreateUser} className="grid sm:grid-cols-4 gap-2.5">
-          <input
-            type="text"
-            required
-            placeholder="Nome do editor"
-            value={newUserName}
-            onChange={(e) => setNewUserName(e.target.value)}
-            className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-          />
-          <input
-            type="email"
-            required
-            placeholder="E-mail"
-            value={newUserEmail}
-            onChange={(e) => setNewUserEmail(e.target.value)}
-            className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-          />
-          <input
-            type="password"
-            required
-            placeholder="Senha inicial"
-            value={newUserPass}
-            onChange={(e) => setNewUserPass(e.target.value)}
-            className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-          />
-          <button
-            type="submit"
-            className="inline-flex items-center justify-center gap-1 rounded bg-primary text-white text-xs font-semibold px-3 py-1.5"
-          >
-            <Plus size={13} /> Criar Acesso
-          </button>
+        <form
+          onSubmit={handleCreateUser}
+          className="grid sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end"
+        >
+          <div className="lg:col-span-3">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Login *
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="ex: maria.redacao"
+              value={newUserUsername}
+              onChange={(e) => setNewUserUsername(e.target.value)}
+              className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs font-mono"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Senha inicial *
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              placeholder="Mín. 6 caracteres"
+              value={newUserPass}
+              onChange={(e) => setNewUserPass(e.target.value)}
+              className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Nome <span className="font-normal text-slate-400">(opcional)</span>
+            </label>
+            <input
+              type="text"
+              placeholder="Ex: Maria"
+              value={newUserName}
+              onChange={(e) => setNewUserName(e.target.value)}
+              className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              E-mail <span className="font-normal text-slate-400">(opcional)</span>
+            </label>
+            <input
+              type="email"
+              placeholder="Opcional"
+              value={newUserEmail}
+              onChange={(e) => setNewUserEmail(e.target.value)}
+              className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+            />
+          </div>
+          <div className="lg:col-span-1">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Perfil
+            </label>
+            <select
+              value={newUserRole}
+              onChange={(e) => setNewUserRole(e.target.value === 'ADMIN' ? 'ADMIN' : 'EDITOR')}
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs bg-white"
+            >
+              <option value="EDITOR">Editor</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+          </div>
+          <div className="lg:col-span-2">
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-1 rounded bg-primary hover:bg-primary-dark text-white text-xs font-semibold px-3 py-1.5 transition-colors"
+            >
+              <Plus size={13} /> Criar Acesso
+            </button>
+          </div>
         </form>
 
         <div className="divide-y divide-border border border-border rounded">
           {users.map((u) => (
             <div
               key={u.id}
-              className="px-3 py-2 flex items-center justify-between text-xs"
+              className="px-3 py-2 flex items-center justify-between text-xs gap-3"
             >
-              <div>
-                <span className="font-semibold text-ink">{u.name || 'Usuário'}</span>
-                <span className="text-slate-500 ml-2">{u.email}</span>
-                <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="font-semibold text-ink">
+                  {u.name || u.username || 'Usuário'}
+                </span>
+                {u.username && (
+                  <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                    @{u.username}
+                  </span>
+                )}
+                {u.email && <span className="text-slate-500 truncate">{u.email}</span>}
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">
                   {u.role}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => handleDeleteUser(u.id)}
-                className="text-slate-400 hover:text-rose-600"
+                className="text-slate-400 hover:text-rose-600 shrink-0"
                 title="Remover usuário"
               >
                 <Trash2 size={13} />

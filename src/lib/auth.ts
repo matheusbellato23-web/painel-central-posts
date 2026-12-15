@@ -10,10 +10,28 @@ export const SESSION_COOKIE_NAME = 'central_posts_token'
 
 export interface SessionPayload {
   userId: string
-  email: string
+  username: string | null
+  email: string | null
   name: string
   role: string
   exp: number
+}
+
+export function normalizeUsername(raw: unknown): string {
+  return String(raw || '').trim().replace(/^@+/, '').toLowerCase()
+}
+
+export function isValidUsername(username: string): boolean {
+  return /^[a-z0-9._-]{3,64}$/.test(username)
+}
+
+export function normalizeOptionalEmail(raw: unknown): string | null {
+  const clean = String(raw || '').trim().toLowerCase()
+  return clean || null
+}
+
+export function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
 export async function createSessionToken(
@@ -106,15 +124,16 @@ export async function getCurrentAdmin(): Promise<SessionPayload | null> {
   try {
     const dbUser = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { id: true, email: true, name: true, role: true },
+      select: { id: true, username: true, email: true, name: true, role: true },
     })
 
     if (!dbUser) return null
 
     return {
       userId: dbUser.id,
+      username: dbUser.username,
       email: dbUser.email,
-      name: dbUser.name || 'Redação',
+      name: dbUser.name || dbUser.username || 'Redação',
       role: dbUser.role,
       exp: payload.exp,
     }

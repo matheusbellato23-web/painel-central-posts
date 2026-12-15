@@ -5,15 +5,31 @@ const crypto = require('crypto')
 const prisma = new PrismaClient()
 
 async function main() {
-  const adminEmail = (process.env.ADMIN_EMAIL || 'shirlei@centralposts.com.br').trim().toLowerCase()
+  const rawAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase()
+  const rawAdminUsername = (process.env.ADMIN_USERNAME || '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+  const derivedUsername = rawAdminEmail
+    ? rawAdminEmail.split('@')[0].replace(/[^a-z0-9._-]/g, '')
+    : ''
+  const adminUsername = rawAdminUsername || derivedUsername || 'shirlei'
+  const adminEmail = rawAdminEmail || null
   const adminPassword = process.env.ADMIN_PASSWORD || 'Shirlei@2026'
   const adminName = process.env.ADMIN_NAME || 'Shirlei'
 
-  const existingUser = await prisma.user.findUnique({ where: { email: adminEmail } })
+  const orConditions = [{ username: adminUsername }]
+  if (adminEmail) orConditions.push({ email: adminEmail })
+
+  const existingUser = await prisma.user.findFirst({
+    where: { OR: orConditions },
+  })
+
   if (!existingUser) {
     const hashedPassword = await bcrypt.hash(adminPassword, 10)
     await prisma.user.create({
       data: {
+        username: adminUsername,
         email: adminEmail,
         name: adminName,
         password: hashedPassword,
@@ -21,7 +37,20 @@ async function main() {
         onboardingDismissed: false,
       },
     })
-    console.log(`[seed] Created admin user: ${adminEmail} (${adminName})`)
+    console.log(
+      `[seed] Created admin user: @${adminUsername}${adminEmail ? ` (${adminEmail})` : ''} (${adminName})`
+    )
+  } else if (!existingUser.username) {
+    const taken = await prisma.user.findUnique({ where: { username: adminUsername } })
+    if (!taken) {
+      await prisma.user.update({
+        where: { id: existingUser.id },
+        data: { username: adminUsername },
+      })
+      console.log(
+        `[seed] Backfilled username @${adminUsername} for ${existingUser.email || existingUser.id}`
+      )
+    }
   }
 
   // Seed default central editorial categories
