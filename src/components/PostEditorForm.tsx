@@ -33,7 +33,10 @@ import {
   Image as ImageIcon,
   RotateCcw,
   Trash2,
+  User as UserIcon,
 } from 'lucide-react'
+
+const RECENT_AUTHORS_KEY = 'central_posts_recent_authors'
 
 interface SiteTargetOption {
   id: string
@@ -181,10 +184,12 @@ export default function PostEditorForm({
     title: string
     slug: string
     excerpt: string
+    authorName?: string
     contentHtml: string
     coverImage: string
     savedAt: string
   } | null>(null)
+  const [authorPresets, setAuthorPresets] = useState<string[]>(['Redação'])
 
   const storageKey = `central_post_draft_${initialData.id || 'new'}`
   const isMountedRef = useRef(false)
@@ -198,13 +203,16 @@ export default function PostEditorForm({
     }
   }, [initialData.publishedAt])
 
-  // Load central categories, target sites, and portal groups
+  // Load central categories, target sites, portal groups, and recent author suggestions
   useEffect(() => {
     Promise.all([
       fetch(apiUrl('/api/categories'), { cache: 'no-store' }).then((r) => r.json()),
       fetch(apiUrl('/api/sites'), { cache: 'no-store' }).then((r) => r.json()),
+      fetch(apiUrl('/api/auth/me'), { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
     ])
-      .then(([catData, siteData]) => {
+      .then(([catData, siteData, meData]) => {
         if (Array.isArray(catData.categories)) setCentralCategories(catData.categories)
         const allSites: SiteTargetOption[] = Array.isArray(siteData.sites) ? siteData.sites : []
         const targets = allSites.filter(
@@ -212,6 +220,26 @@ export default function PostEditorForm({
         )
         setTargetSites(targets)
         if (Array.isArray(siteData.groups)) setGroups(siteData.groups)
+
+        let recent: string[] = []
+        try {
+          const rawRecent = localStorage.getItem(RECENT_AUTHORS_KEY)
+          const parsedRecent = rawRecent ? JSON.parse(rawRecent) : []
+          if (Array.isArray(parsedRecent)) {
+            recent = parsedRecent.map(String).filter((s) => s.trim().length > 0)
+          }
+        } catch {}
+
+        const combined = Array.from(
+          new Set(
+            [
+              'Redação',
+              meData?.user?.name ? String(meData.user.name).trim() : '',
+              ...recent,
+            ].filter(Boolean)
+          )
+        ).slice(0, 6)
+        if (combined.length > 0) setAuthorPresets(combined)
 
         const initialOverrides: Record<string, SiteOverrideState> = {}
         const existingMap = new Map((initialData.dispatches || []).map((d) => [d.siteId, d]))
@@ -286,6 +314,7 @@ export default function PostEditorForm({
           title,
           slug,
           excerpt,
+          authorName,
           contentHtml,
           coverImage,
           savedAt: new Date().toISOString(),
@@ -295,7 +324,7 @@ export default function PostEditorForm({
         new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       )
     } catch {}
-  }, [title, slug, excerpt, contentHtml, coverImage, storageKey])
+  }, [title, slug, excerpt, authorName, contentHtml, coverImage, storageKey])
 
   const handleTitleChange = (val: string) => {
     setTitle(val)
@@ -493,6 +522,21 @@ export default function PostEditorForm({
 
       try {
         localStorage.removeItem(storageKey)
+        const usedAuthor = authorName.trim()
+        if (usedAuthor) {
+          const prevRaw = localStorage.getItem(RECENT_AUTHORS_KEY)
+          const prevList = prevRaw ? JSON.parse(prevRaw) : []
+          const nextRecent = [
+            usedAuthor,
+            ...(Array.isArray(prevList) ? prevList.map(String) : []).filter(
+              (a) => a.toLowerCase() !== usedAuthor.toLowerCase()
+            ),
+          ].slice(0, 6)
+          localStorage.setItem(RECENT_AUTHORS_KEY, JSON.stringify(nextRecent))
+          setAuthorPresets((cur) =>
+            Array.from(new Set(['Redação', usedAuthor, ...cur])).slice(0, 6)
+          )
+        }
       } catch {}
 
       const savedPost = data.post
@@ -541,6 +585,7 @@ export default function PostEditorForm({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          authorName: authorName.trim() || 'Redação',
           targets: [
             {
               siteId,
@@ -689,6 +734,7 @@ export default function PostEditorForm({
                 setTitle(recoveredDraft.title || '')
                 setSlug(recoveredDraft.slug || '')
                 setExcerpt(recoveredDraft.excerpt || '')
+                if (recoveredDraft.authorName) setAuthorName(recoveredDraft.authorName)
                 setContentHtml(recoveredDraft.contentHtml || '')
                 setCoverImage(recoveredDraft.coverImage || '')
                 setRecoveredDraft(null)
@@ -796,7 +842,13 @@ export default function PostEditorForm({
                   </div>
 
                   {d.errorMessage && (
-                    <p className="text-[11px] text-rose-700 bg-rose-50/80 border border-rose-200/80 rounded px-2 py-1">
+                    <p
+                      className={`text-[11px] border rounded px-2 py-1 ${
+                        d.state === 'FAILED'
+                          ? 'text-rose-700 bg-rose-50/80 border-rose-200/80'
+                          : 'text-amber-800 bg-amber-50/80 border-amber-200/80'
+                      }`}
+                    >
                       {d.errorMessage}
                     </p>
                   )}
@@ -885,11 +937,17 @@ export default function PostEditorForm({
                 </label>
                 <input
                   type="text"
+                  list="central-author-suggestions"
                   value={authorName}
                   onChange={(e) => setAuthorName(e.target.value)}
                   placeholder="Redação"
                   className="w-full text-xs px-3 py-2 rounded-md border border-slate-300 focus:outline-none focus:border-primary"
                 />
+                <datalist id="central-author-suggestions">
+                  {authorPresets.map((preset) => (
+                    <option key={preset} value={preset} />
+                  ))}
+                </datalist>
               </div>
             </div>
 
@@ -943,10 +1001,13 @@ export default function PostEditorForm({
                   {title || 'Título da Matéria'}
                 </h2>
                 {excerpt && (
-                  <p className="text-slate-600 font-serif italic text-sm mb-4">
+                  <p className="text-slate-600 font-serif italic text-sm mb-3">
                     {excerpt}
                   </p>
                 )}
+                <p className="text-xs text-slate-500 mb-4 pb-3 border-b border-border">
+                  Por <strong className="text-ink">{authorName.trim() || 'Redação'}</strong>
+                </p>
                 {coverImage && (
                   <img
                     src={coverImage}
@@ -1183,11 +1244,66 @@ export default function PostEditorForm({
             )}
           </div>
 
-          {/* Publication Timing */}
+          {/* Publication Timing & Pre-Publish Author */}
           <div className="bg-white p-4 rounded-lg border border-border space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-ink border-b border-border pb-2">
               Publicação & Agendamento
             </h3>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="publish-author-name"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700"
+                >
+                  <UserIcon size={12} className="text-primary" />
+                  <span>Autor exibido nos portais</span>
+                </label>
+                {authorName.trim() !== 'Redação' && (
+                  <button
+                    type="button"
+                    onClick={() => setAuthorName('Redação')}
+                    className="text-[10px] font-medium text-slate-500 hover:text-primary"
+                  >
+                    Voltar p/ Redação
+                  </button>
+                )}
+              </div>
+              <input
+                id="publish-author-name"
+                type="text"
+                list="central-author-suggestions"
+                value={authorName}
+                onChange={(e) => setAuthorName(e.target.value)}
+                placeholder="Digite o autor desta matéria (ex: Redação)"
+                className="w-full text-xs px-2.5 py-2 rounded-md border border-slate-300 bg-white focus:outline-none focus:border-primary"
+              />
+              {authorPresets.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {authorPresets.map((preset) => {
+                    const isActive =
+                      authorName.trim().toLowerCase() === preset.toLowerCase()
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAuthorName(preset)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-medium border transition-colors ${
+                          isActive
+                            ? 'bg-primary-light border-primary/40 text-primary font-semibold'
+                            : 'bg-slate-50 border-border text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+              <p className="text-[10px] text-slate-500 leading-snug">
+                Vai para o campo de autor nos sites internos e aparece também no WordPress.
+              </p>
+            </div>
 
             <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-md border border-border">
               <button

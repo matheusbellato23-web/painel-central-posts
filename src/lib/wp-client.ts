@@ -15,7 +15,10 @@ export interface WpUser {
   id: number
   name: string
   slug: string
+  username?: string
 }
+
+export type WpAuthorDisplayMode = 'CONTENT_TOP' | 'CONTENT_BOTTOM' | 'WP_USER_ONLY'
 
 export interface WpCategory {
   id: number
@@ -119,12 +122,35 @@ export async function fetchWpSiteInfo(baseUrl: string) {
   }
 }
 
-export async function fetchWpUsers(baseUrl: string): Promise<WpUser[]> {
+export async function fetchWpUsers(
+  baseUrl: string,
+  authHeader?: string
+): Promise<WpUser[]> {
   const clean = normalizeBaseUrl(baseUrl)
+  if (authHeader) {
+    try {
+      const { data } = await wpFetchJson<any[]>(
+        `${clean}/wp-json/wp/v2/users?per_page=100&context=edit&_fields=id,name,slug,username`,
+        { headers: { Authorization: authHeader } },
+        15000
+      )
+      if (Array.isArray(data)) {
+        return data.map((u) => ({
+          id: Number(u.id),
+          name: decodeHtmlEntities(u.name || `Usuário ${u.id}`),
+          slug: String(u.slug || ''),
+          username: u.username ? String(u.username) : undefined,
+        }))
+      }
+    } catch {
+      // Fallback to public users list when account lacks list_users capability
+    }
+  }
+
   try {
     const { data } = await wpFetchJson<any[]>(
       `${clean}/wp-json/wp/v2/users?per_page=100&_fields=id,name,slug`,
-      {},
+      authHeader ? { headers: { Authorization: authHeader } } : {},
       15000
     )
     return (Array.isArray(data) ? data : []).map((u) => ({
@@ -135,6 +161,134 @@ export async function fetchWpUsers(baseUrl: string): Promise<WpUser[]> {
   } catch {
     return []
   }
+}
+
+export async function fetchWpCurrentUser(
+  baseUrl: string,
+  authHeader: string
+): Promise<WpUser | null> {
+  const clean = normalizeBaseUrl(baseUrl)
+  try {
+    const { data } = await wpFetchJson<any>(
+      `${clean}/wp-json/wp/v2/users/me?context=edit&_fields=id,name,slug,username`,
+      { headers: { Authorization: authHeader } },
+      12000
+    )
+    if (!data?.id) return null
+    return {
+      id: Number(data.id),
+      name: decodeHtmlEntities(data.name || ''),
+      slug: String(data.slug || ''),
+      username: data.username ? String(data.username) : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function normalizePersonName(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/^por\s+/i, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export async function resolveWpAuthorTarget(params: {
+  baseUrl: string
+  authHeader: string
+  desiredAuthorName: string
+  fallbackAuthorId?: number | null
+}): Promise<{
+  matchedUserId?: number
+  matchedUserName?: string
+  meId: number | null
+  meName: string
+  exactNameMatch: boolean
+}> {
+  const [me, users] = await Promise.all([
+    fetchWpCurrentUser(params.baseUrl, params.authHeader),
+    fetchWpUsers(params.baseUrl, params.authHeader),
+  ])
+
+  const candidates: WpUser[] = me
+    ? [me, ...users.filter((u) => u.id !== me.id)]
+    : users
+
+  const desiredNorm = normalizePersonName(params.desiredAuthorName)
+  if (desiredNorm) {
+    const exact = candidates.find((u) => {
+      const nName = normalizePersonName(u.name)
+      const nSlug = normalizePersonName(u.slug.replace(/-/g, ' '))
+      const nUser = u.username ? normalizePersonName(u.username) : ''
+      return nName === desiredNorm || nSlug === desiredNorm || (nUser && nUser === desiredNorm)
+    })
+    if (exact) {
+      return {
+        matchedUserId: exact.id,
+        matchedUserName: exact.name,
+        meId: me?.id ?? null,
+        meName: me?.name ?? '',
+        exactNameMatch: true,
+      }
+    }
+  }
+
+  const fbId =
+    params.fallbackAuthorId && params.fallbackAuthorId > 0
+      ? Number(params.fallbackAuthorId)
+      : undefined
+  const fbUser = fbId ? candidates.find((u) => u.id === fbId) : undefined
+
+  return {
+    matchedUserId: fbId,
+    matchedUserName: fbUser?.name,
+    meId: me?.id ?? null,
+    meName: me?.name ?? '',
+    exactNameMatch:
+      Boolean(desiredNorm) &&
+      Boolean(fbUser && normalizePersonName(fbUser.name) === desiredNorm),
+  }
+}
+
+function escapeHtmlText(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function applyWpAuthorBylineHtml(params: {
+  html: string
+  authorName: string
+  position: 'CONTENT_TOP' | 'CONTENT_BOTTOM'
+}): string {
+  const cleanAuthor = params.authorName.trim()
+  if (!cleanAuthor) return params.html
+
+  const strippedHtml = String(params.html || '')
+    .replace(/<p[^>]*data-central-byline=["']1["'][^>]*>[\s\S]*?<\/p>\s*/gi, '')
+    .trim()
+
+  const displayText = /^por\s+/i.test(cleanAuthor)
+    ? cleanAuthor
+    : `Por ${cleanAuthor}`
+  const escaped = escapeHtmlText(displayText)
+
+  const block =
+    params.position === 'CONTENT_BOTTOM'
+      ? `<p class="central-post-byline" data-central-byline="1" style="margin:1.25rem 0 0 0;padding-top:0.75rem;border-top:1px solid #e2e8f0;font-size:0.9rem;color:#475569;"><strong>${escaped}</strong></p>`
+      : `<p class="central-post-byline" data-central-byline="1" style="margin:0 0 1rem 0;padding-bottom:0.65rem;border-bottom:1px solid #e2e8f0;font-size:0.9rem;color:#475569;"><strong>${escaped}</strong></p>`
+
+  if (!strippedHtml) return block
+  return params.position === 'CONTENT_BOTTOM'
+    ? `${strippedHtml}\n${block}`
+    : `${block}\n${strippedHtml}`
 }
 
 export async function fetchWpCategories(
@@ -699,6 +853,7 @@ export async function upsertTargetWpPost(params: {
   categories?: number[]
   tags?: number[]
   featuredMediaId?: number
+  author?: number
 }) {
   const cleanTarget = normalizeBaseUrl(params.targetUrl)
   const payload: Record<string, any> = {
@@ -719,24 +874,48 @@ export async function upsertTargetWpPost(params: {
   if (params.featuredMediaId && params.featuredMediaId > 0) {
     payload.featured_media = params.featuredMediaId
   }
+  const requestedAuthor = Boolean(params.author && params.author > 0)
+  if (requestedAuthor) {
+    payload.author = params.author
+  }
 
   const endpoint =
     params.existingPostId && params.existingPostId > 0
       ? `${cleanTarget}/wp-json/wp/v2/posts/${params.existingPostId}`
       : `${cleanTarget}/wp-json/wp/v2/posts`
 
-  const { data } = await wpFetchJson<any>(
-    endpoint,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: params.authHeader,
-        'Content-Type': 'application/json',
+  const sendPost = (bodyObj: Record<string, any>) =>
+    wpFetchJson<any>(
+      endpoint,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: params.authHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(bodyObj),
       },
-      body: JSON.stringify(payload),
-    },
-    30000
-  )
+      30000
+    )
+
+  let data: any
+  let authorAssigned = requestedAuthor
+
+  try {
+    ;({ data } = await sendPost(payload))
+  } catch (err: any) {
+    const isAuthorPermErr =
+      requestedAuthor &&
+      (err?.status === 401 ||
+        err?.status === 403 ||
+        err?.code === 'rest_cannot_edit_others' ||
+        /author|outros/i.test(String(err?.message || '')))
+    if (!isAuthorPermErr) throw err
+
+    delete payload.author
+    authorAssigned = false
+    ;({ data } = await sendPost(payload))
+  }
 
   invalidateTargetIndexCache(cleanTarget)
 
@@ -746,5 +925,6 @@ export async function upsertTargetWpPost(params: {
     link: String(data.link || ''),
     status: String(data.status || params.status),
     date: String(data.date || ''),
+    authorAssigned,
   }
 }

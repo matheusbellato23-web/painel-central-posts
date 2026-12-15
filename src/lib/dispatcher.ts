@@ -6,13 +6,16 @@ import { toWpBrazilDateTime } from '@/lib/date'
 import { slugify } from '@/lib/formatArticleHtml'
 import { isAllowedRemoteUrl, normalizeBaseUrl } from '@/lib/url-utils'
 import {
+  applyWpAuthorBylineHtml,
   buildWpAuthHeader,
   fetchSourcePostFull,
   fetchWpCategories,
   resolveTargetTagIds,
+  resolveWpAuthorTarget,
   uploadBufferToTargetWp,
   uploadRemoteImageToTargetWp,
   upsertTargetWpPost,
+  type WpAuthorDisplayMode,
 } from '@/lib/wp-client'
 import { dispatchToInternalSite } from '@/lib/internal-client'
 import {
@@ -419,13 +422,39 @@ export async function dispatchCentralPostToSite(
           ? Number(existingDispatch.remotePostId)
           : undefined
 
-      const wpResult = await upsertTargetWpPost({
+      const wpAuthorDisplay: WpAuthorDisplayMode =
+        site.wpAuthorDisplay === 'CONTENT_BOTTOM' || site.wpAuthorDisplay === 'WP_USER_ONLY'
+          ? site.wpAuthorDisplay
+          : 'CONTENT_TOP'
+
+      const desiredAuthor = (post.authorName || '').trim()
+      const authorTarget = await resolveWpAuthorTarget({
+        baseUrl: cleanTarget,
+        authHeader,
+        desiredAuthorName: desiredAuthor,
+        fallbackAuthorId: site.wpDefaultAuthorId,
+      })
+
+      let wpHtmlToSend = finalHtml
+      if (
+        desiredAuthor &&
+        !authorTarget.exactNameMatch &&
+        wpAuthorDisplay !== 'WP_USER_ONLY'
+      ) {
+        wpHtmlToSend = applyWpAuthorBylineHtml({
+          html: wpHtmlToSend,
+          authorName: desiredAuthor,
+          position: wpAuthorDisplay,
+        })
+      }
+
+      let wpResult = await upsertTargetWpPost({
         targetUrl: cleanTarget,
         authHeader,
         existingPostId:
           existingWpId && !Number.isNaN(existingWpId) ? existingWpId : undefined,
         title: post.title,
-        content: finalHtml,
+        content: wpHtmlToSend,
         excerpt: post.excerpt || '',
         slug: post.slug,
         status: wpStatus,
@@ -433,7 +462,50 @@ export async function dispatchCentralPostToSite(
         categories: wpCatIds,
         tags: wpTagIds,
         featuredMediaId,
+        author: authorTarget.matchedUserId,
       })
+
+      // If matched another WP user ID but account lacked permission to assign author, add editorial byline fallback
+      if (
+        desiredAuthor &&
+        authorTarget.exactNameMatch &&
+        authorTarget.matchedUserId &&
+        !wpResult.authorAssigned
+      ) {
+        if (wpAuthorDisplay !== 'WP_USER_ONLY') {
+          wpHtmlToSend = applyWpAuthorBylineHtml({
+            html: finalHtml,
+            authorName: desiredAuthor,
+            position: wpAuthorDisplay,
+          })
+          wpResult = await upsertTargetWpPost({
+            targetUrl: cleanTarget,
+            authHeader,
+            existingPostId: wpResult.id,
+            title: post.title,
+            content: wpHtmlToSend,
+            excerpt: post.excerpt || '',
+            slug: post.slug,
+            status: wpStatus,
+            date: toWpBrazilDateTime(effectiveDate),
+            categories: wpCatIds,
+            tags: wpTagIds,
+            featuredMediaId,
+          })
+        } else {
+          warnings.push(
+            `Conta WP sem permissão para atribuir post a "${desiredAuthor}"; mantido no autor padrão do WordPress.`
+          )
+        }
+      } else if (
+        desiredAuthor &&
+        !authorTarget.exactNameMatch &&
+        wpAuthorDisplay === 'WP_USER_ONLY'
+      ) {
+        warnings.push(
+          `Autor "${desiredAuthor}" não corresponde a usuário cadastrado no WordPress; mantido o autor padrão da conta.`
+        )
+      }
 
       remotePostId = String(wpResult.id)
       remoteSlug = wpResult.slug

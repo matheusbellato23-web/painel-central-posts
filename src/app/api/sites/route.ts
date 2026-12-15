@@ -74,6 +74,11 @@ export async function POST(request: Request) {
         wpUsername: String(body.wpUsername || '').trim(),
         wpAppPassword: String(body.wpAppPassword || '').trim(),
         wpDefaultAuthorId: body.wpDefaultAuthorId ? Number(body.wpDefaultAuthorId) : null,
+        wpAuthorDisplay: ['CONTENT_TOP', 'CONTENT_BOTTOM', 'WP_USER_ONLY'].includes(
+          body.wpAuthorDisplay
+        )
+          ? String(body.wpAuthorDisplay)
+          : 'CONTENT_TOP',
         apiEndpoint:
           String(body.apiEndpoint || '').trim() || '/api/integrations/central-posts',
         apiKey,

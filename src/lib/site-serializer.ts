@@ -12,6 +12,7 @@ export function sanitizeSiteForClient(site: any) {
     wpUsername: site.wpUsername,
     hasWpAppPassword: Boolean(site.wpAppPassword?.trim()),
     wpDefaultAuthorId: site.wpDefaultAuthorId,
+    wpAuthorDisplay: site.wpAuthorDisplay || 'CONTENT_TOP',
     apiEndpoint: site.apiEndpoint,
     hasApiKey: Boolean(site.apiKey?.trim()),
     customHeaders: safeJsonParse<Record<string, string>>(site.customHeadersJson, {}),

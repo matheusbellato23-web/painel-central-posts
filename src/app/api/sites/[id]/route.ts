@@ -40,6 +40,9 @@ export async function PUT(
         ? Number(body.wpDefaultAuthorId)
         : null
     }
+    if (['CONTENT_TOP', 'CONTENT_BOTTOM', 'WP_USER_ONLY'].includes(body.wpAuthorDisplay)) {
+      data.wpAuthorDisplay = String(body.wpAuthorDisplay)
+    }
     if (typeof body.apiEndpoint === 'string') {
       data.apiEndpoint = body.apiEndpoint.trim() || '/api/integrations/central-posts'
     }

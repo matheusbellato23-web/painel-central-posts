@@ -18,6 +18,17 @@ export async function POST(
     }
 
     const body = await request.json().catch(() => ({}))
+    const requestedAuthor =
+      typeof body.authorName === 'string' && body.authorName.trim()
+        ? body.authorName.trim()
+        : null
+    if (requestedAuthor && requestedAuthor !== post.authorName) {
+      await prisma.centralPost.update({
+        where: { id: post.id },
+        data: { authorName: requestedAuthor },
+      })
+    }
+
     const targets: Array<{
       siteId: string
       targetStatus?: 'publish' | 'draft' | 'future'

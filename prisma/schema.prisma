@@ -42,6 +42,7 @@ model Site {
   wpUsername            String   @default("")
   wpAppPassword         String   @default("")
   wpDefaultAuthorId     Int?
+  wpAuthorDisplay       String   @default("CONTENT_TOP") // CONTENT_TOP | CONTENT_BOTTOM | WP_USER_ONLY
   apiEndpoint           String   @default("/api/integrations/central-posts")
   apiKey                String   @default("")
   customHeadersJson     String   @default("{}")

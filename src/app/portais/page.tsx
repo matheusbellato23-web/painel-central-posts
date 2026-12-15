@@ -31,6 +31,7 @@ interface SiteRecord {
   wpUsername: string
   hasWpAppPassword: boolean
   wpDefaultAuthorId: number | null
+  wpAuthorDisplay: 'CONTENT_TOP' | 'CONTENT_BOTTOM' | 'WP_USER_ONLY'
   apiEndpoint: string
   hasApiKey: boolean
   defaultStatus: 'draft' | 'publish'
@@ -77,6 +78,9 @@ export default function PortaisPage() {
   const [formWpUser, setFormWpUser] = useState('')
   const [formWpPass, setFormWpPass] = useState('')
   const [formWpAuthorId, setFormWpAuthorId] = useState('')
+  const [formWpAuthorDisplay, setFormWpAuthorDisplay] = useState<
+    'CONTENT_TOP' | 'CONTENT_BOTTOM' | 'WP_USER_ONLY'
+  >('CONTENT_TOP')
   const [formApiEndpoint, setFormApiEndpoint] = useState('/api/integrations/central-posts')
   const [formApiKey, setFormApiKey] = useState('')
   const [formDefaultStatus, setFormDefaultStatus] = useState<'draft' | 'publish'>('draft')
@@ -137,6 +141,7 @@ export default function PortaisPage() {
     setFormWpUser('')
     setFormWpPass('')
     setFormWpAuthorId('')
+    setFormWpAuthorDisplay('CONTENT_TOP')
     setFormApiEndpoint('/api/integrations/central-posts')
     setFormApiKey('')
     setFormDefaultStatus('draft')
@@ -154,6 +159,7 @@ export default function PortaisPage() {
     setFormWpUser(site.wpUsername || '')
     setFormWpPass('')
     setFormWpAuthorId(site.wpDefaultAuthorId ? String(site.wpDefaultAuthorId) : '')
+    setFormWpAuthorDisplay(site.wpAuthorDisplay || 'CONTENT_TOP')
     setFormApiEndpoint(site.apiEndpoint || '/api/integrations/central-posts')
     setFormApiKey('')
     setFormDefaultStatus(site.defaultStatus)
@@ -174,6 +180,7 @@ export default function PortaisPage() {
         role: formRole,
         wpUsername: formWpUser,
         wpDefaultAuthorId: formWpAuthorId ? Number(formWpAuthorId) : null,
+        wpAuthorDisplay: formWpAuthorDisplay,
         apiEndpoint: formApiEndpoint,
         defaultStatus: formDefaultStatus,
         rehostImages: formRehost,
@@ -642,6 +649,28 @@ export default function PortaisPage() {
                       placeholder="Ex: 959"
                       className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                     />
+                  </div>
+                )}
+                {formKind === 'WORDPRESS' && formRole !== 'SOURCE' && (
+                  <div>
+                    <label className="block text-[11px] text-slate-600 mb-1">
+                      Exibição do autor variável no WordPress
+                    </label>
+                    <select
+                      value={formWpAuthorDisplay}
+                      onChange={(e) => setFormWpAuthorDisplay(e.target.value as any)}
+                      className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="CONTENT_TOP">
+                        Usar usuário WP se existir; senão mostrar &quot;Por [Autor]&quot; no topo do texto
+                      </option>
+                      <option value="CONTENT_BOTTOM">
+                        Usar usuário WP se existir; senão mostrar &quot;Por [Autor]&quot; no rodapé do texto
+                      </option>
+                      <option value="WP_USER_ONLY">
+                        Somente usuário WP cadastrado (não inserir assinatura no texto)
+                      </option>
+                    </select>
                   </div>
                 )}
               </div>
