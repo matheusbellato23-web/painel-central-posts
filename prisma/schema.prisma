@@ -1,0 +1,242 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String   @id @default(cuid())
+  email               String   @unique
+  name                String?
+  password            String
+  role                String   @default("ADMIN") // ADMIN | EDITOR
+  onboardingDismissed Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  posts               CentralPost[]
+}
+
+model PortalGroup {
+  id          String            @id @default(cuid())
+  name        String
+  slug        String            @unique
+  description String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  members     PortalGroupSite[]
+}
+
+model Site {
+  id                    String   @id @default(cuid())
+  name                  String
+  slug                  String   @unique
+  baseUrl               String
+  kind                  String   @default("WORDPRESS") // WORDPRESS | INTERNAL_NEXT | CUSTOM_WEBHOOK
+  role                  String   @default("TARGET") // TARGET | SOURCE | BOTH
+  active                Boolean  @default(true)
+  wpUsername            String   @default("")
+  wpAppPassword         String   @default("")
+  wpDefaultAuthorId     Int?
+  apiEndpoint           String   @default("/api/integrations/central-posts")
+  apiKey                String   @default("")
+  customHeadersJson     String   @default("{}")
+  defaultStatus         String   @default("draft") // draft | publish
+  defaultDateMode       String   @default("now") // now | original
+  rehostImages          Boolean  @default(true)
+  syncTags              Boolean  @default(true)
+  fallbackCategoryId    String   @default("")
+  alwaysIncludeFallback Boolean  @default(true)
+  categoryMappingJson   String   @default("{}") // { "<centralCatSlugOrSrcWpCatId>": "<targetCatIdOrSlug>" }
+  cachedCategoriesJson  String   @default("[]")
+  lastTestedAt          DateTime?
+  lastTestOk            Boolean?
+  lastTestMessage       String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  dispatches        PostDispatch[]
+  groupMemberships  PortalGroupSite[]
+  sourceAutoRules   AutoSyncRule[]     @relation("RuleSourceSite")
+}
+
+model PortalGroupSite {
+  id      String      @id @default(cuid())
+  groupId String
+  siteId  String
+  group   PortalGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  site    Site        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, siteId])
+}
+
+model CentralCategory {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CentralPost {
+  id             String   @id @default(cuid())
+  title          String
+  slug           String   @unique
+  excerpt        String?
+  contentHtml    String
+  coverImage     String?
+  authorName     String   @default("Redação")
+  categoriesJson String   @default("[]") // JSON array of CentralCategory slugs
+  tagsJson       String   @default("[]") // JSON array of tag strings
+  featured       Boolean  @default(false)
+  status         String   @default("DRAFT") // DRAFT | SCHEDULED | PUBLISHED
+  publishedAt    DateTime @default(now())
+  originType     String   @default("MANUAL") // MANUAL | WP_IMPORT
+  originSiteId   String?
+  originPostId   Int?
+  originUrl      String?
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  dispatches PostDispatch[]
+
+  @@index([status, publishedAt])
+  @@index([createdAt])
+}
+
+model PostDispatch {
+  id                    String    @id @default(cuid())
+  postId                String
+  siteId                String
+  post                  CentralPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  site                  Site        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  targetStatus          String    @default("draft") // draft | publish | future
+  targetCategoryIdsJson String    @default("[]")
+  featuredOnTarget      Boolean   @default(false)
+  scheduledFor          DateTime?
+  state                 String    @default("PENDING") // PENDING | PROCESSING | PUBLISHED | DRAFT | SCHEDULED | FAILED
+  remotePostId          String?
+  remoteSlug            String?
+  remoteUrl             String?
+  rehostedImagesCount   Int       @default(0)
+  errorMessage          String?
+  lastDispatchedAt      DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([postId, siteId])
+  @@index([siteId, state])
+}
+
+model AutoSyncRule {
+  id                 String    @id @default(cuid())
+  name               String
+  enabled            Boolean   @default(false)
+  sourceSiteId       String
+  sourceSite         Site      @relation("RuleSourceSite", fields: [sourceSiteId], references: [id], onDelete: Cascade)
+  sourceAuthorId     Int?
+  sourceCategoryId   Int?
+  targetSiteIdsJson  String    @default("[]")
+  importToCentral    Boolean   @default(true)
+  defaultStatus      String    @default("draft") // draft | publish
+  defaultDateMode    String    @default("now") // now | original
+  rehostInlineImages Boolean   @default(true)
+  intervalMinutes    Int       @default(15)
+  lookbackHours      Int       @default(48)
+  durationPreset     String    @default("7d") // 24h | 3d | 7d | 15d | 30d | custom | indefinite
+  expiresAt          DateTime?
+  lastRunAt          DateTime?
+  lastStatus         String?
+  lastMessage        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+model SyncedExternalPost {
+  id                  String   @id @default(cuid())
+  sourceSiteId        String
+  sourcePostId        Int
+  sourceSlug          String
+  sourceTitle         String
+  sourceDate          String
+  targetSiteId        String
+  centralPostId       String?
+  remotePostId        String?
+  remoteSlug          String?
+  remoteUrl           String?
+  targetStatus        String   @default("draft")
+  publishedAt         String?
+  status              String   @default("SYNCED") // SYNCED | FAILED
+  mode                String   @default("MANUAL") // MANUAL | BATCH | AUTO
+  rehostedImagesCount Int      @default(0)
+  errorMessage        String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([sourceSiteId, sourcePostId, targetSiteId])
+  @@index([sourcePostId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model SyncBatch {
+  id                 String          @id @default(cuid())
+  name               String
+  kind               String          @default("WP_REPLICATION") // WP_REPLICATION | CENTRAL_DISPATCH
+  status             String          @default("QUEUED") // QUEUED | RUNNING | PAUSED | COMPLETED | CANCELLED | FAILED
+  sourceSiteId       String?
+  targetSiteIdsJson  String          @default("[]")
+  totalItems         Int             @default(0)
+  processedItems     Int             @default(0)
+  successItems       Int             @default(0)
+  skippedItems       Int             @default(0)
+  failedItems        Int             @default(0)
+  targetStatus       String          @default("draft") // draft | publish
+  dateMode           String          @default("now") // now | original | custom
+  customStartDate    String?
+  staggerMinutes     Int             @default(0)
+  rehostInlineImages Boolean         @default(true)
+  createdAt          DateTime        @default(now())
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  items              SyncBatchItem[]
+
+  @@index([createdAt])
+}
+
+model SyncBatchItem {
+  id            String    @id @default(cuid())
+  batchId       String
+  batch         SyncBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  centralPostId String?
+  sourcePostId  Int?
+  targetSiteId  String
+  sourceTitle   String    @default("")
+  sourceDate    String    @default("")
+  status        String    @default("PENDING") // PENDING | PROCESSING | SUCCESS | SKIPPED | FAILED
+  remotePostId  String?
+  remoteUrl     String?
+  scheduledDate String?
+  errorMessage  String?
+  processedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([batchId, status])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  type      String // DISPATCH | AUTO_SYNC | BATCH | SITE | SYSTEM
+  level     String   @default("INFO") // INFO | SUCCESS | WARN | ERROR
+  message   String
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
