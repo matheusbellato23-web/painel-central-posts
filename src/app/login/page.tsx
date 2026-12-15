@@ -1,15 +1,51 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Lock, Mail, ArrowRight, AlertCircle, Loader2, Eye, EyeOff } from 'lucide-react'
+import {
+  Lock,
+  Mail,
+  ArrowRight,
+  AlertCircle,
+  Loader2,
+  Eye,
+  EyeOff,
+  AlertTriangle,
+  ChevronDown,
+} from 'lucide-react'
 import { apiUrl } from '@/lib/base-path'
+
+const REMEMBER_EMAIL_KEY = 'central_posts_remembered_email'
+
+const WORKFLOW_ITEMS = [
+  {
+    num: '01',
+    title: 'Redação única e agendamento',
+    desc: 'Escreva a matéria, insira fotos ou vídeos e programe a publicação no horário de Brasília.',
+  },
+  {
+    num: '02',
+    title: 'Distribuição simultânea 1 → N',
+    desc: 'Selecione os portais WordPress ou sites internos que receberão cada matéria com um clique.',
+  },
+  {
+    num: '03',
+    title: 'Automação e importação integradas',
+    desc: 'Puxe notícias de portais de origem, dispare em lote ou ative o Auto-Sync por prazo definido.',
+  },
+]
 
 export default function LoginPage() {
   const router = useRouter()
+  const emailRef = useRef<HTMLInputElement | null>(null)
+  const passwordRef = useRef<HTMLInputElement | null>(null)
+
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [rememberEmail, setRememberEmail] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
+  const [capsLockOn, setCapsLockOn] = useState(false)
+  const [showHelp, setShowHelp] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -20,129 +56,291 @@ export default function LoginPage() {
         if (active && res.ok) router.replace('/')
       })
       .catch(() => {})
+
+    try {
+      const saved = localStorage.getItem(REMEMBER_EMAIL_KEY)
+      if (saved) {
+        setEmail(saved)
+        setRememberEmail(true)
+        setTimeout(() => passwordRef.current?.focus(), 60)
+      } else {
+        setTimeout(() => emailRef.current?.focus(), 60)
+      }
+    } catch {}
+
     return () => {
       active = false
     }
   }, [router])
 
+  const handlePasswordKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (typeof e.getModifierState === 'function') {
+      setCapsLockOn(e.getModifierState('CapsLock'))
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     setLoading(true)
+
+    const cleanEmail = email.trim()
+    try {
+      if (rememberEmail && cleanEmail) {
+        localStorage.setItem(REMEMBER_EMAIL_KEY, cleanEmail)
+      } else {
+        localStorage.removeItem(REMEMBER_EMAIL_KEY)
+      }
+    } catch {}
+
     try {
       const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: cleanEmail, password }),
       })
       const data = await res.json()
       if (!res.ok) {
-        setError(data.error || 'Falha ao autenticar.')
+        setError(data.error || 'E-mail ou senha incorretos.')
         setLoading(false)
         return
       }
       router.replace('/')
       router.refresh()
     } catch {
-      setError('Erro de conexão com o servidor.')
+      setError('Não foi possível conectar ao servidor. Tente novamente.')
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f7f9] flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-white rounded-lg border border-border shadow-sm overflow-hidden">
-        <div className="px-6 py-5 border-b border-border bg-slate-900 text-white">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded bg-primary text-white font-bold text-xs flex items-center justify-center">
+    <div className="min-h-screen bg-[#f6f7f9] flex flex-col lg:grid lg:grid-cols-12">
+      {/* Left Editorial Column (Desktop) */}
+      <aside className="hidden lg:flex lg:col-span-7 bg-[#0b1220] text-slate-200 flex-col justify-between p-10 xl:p-14 border-r border-slate-800">
+        {/* Top Masthead */}
+        <div className="flex items-center justify-between border-b border-slate-800 pb-5">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded bg-primary text-white font-bold text-sm flex items-center justify-center tracking-tight">
               CR
             </div>
             <div>
-              <h1 className="text-sm font-bold tracking-tight">Central de Redação</h1>
-              <p className="text-[11px] text-slate-400">
+              <span className="text-sm font-bold text-white tracking-tight block">
+                Central de Redação
+              </span>
+              <span className="text-[11px] text-slate-400 block">
                 Publicação & Distribuição Multi-Portal
-              </p>
+              </span>
             </div>
+          </div>
+          <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+            Acesso Editorial
+          </span>
+        </div>
+
+        {/* Center Editorial Statement */}
+        <div className="max-w-xl my-auto py-8 space-y-8">
+          <div className="space-y-3">
+            <div className="inline-block border-b-2 border-primary pb-1 text-[11px] font-semibold uppercase tracking-widest text-slate-300">
+              Mesa Central de Notícias
+            </div>
+            <h1 className="font-serif text-3xl xl:text-[38px] font-bold text-white leading-[1.18] tracking-tight">
+              Uma única redação para publicar em toda a sua rede de portais.
+            </h1>
+            <p className="text-sm text-slate-400 leading-relaxed max-w-lg">
+              Centralize a criação, o agendamento e a replicação automática de matérias entre sites WordPress e portais internos sem retrabalho.
+            </p>
+          </div>
+
+          <div className="border-t border-slate-800 divide-y divide-slate-800/90">
+            {WORKFLOW_ITEMS.map((item) => (
+              <div key={item.num} className="py-4 flex items-start gap-4">
+                <span className="font-mono text-xs font-semibold text-blue-400 pt-0.5 tabular-nums shrink-0">
+                  {item.num}
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-white">{item.title}</h2>
+                  <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-              <AlertCircle size={14} className="shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+        {/* Bottom Metadata */}
+        <div className="border-t border-slate-800 pt-4 flex items-center justify-between text-[11px] text-slate-500">
+          <span>Compatível com WordPress REST API e Portais Internos</span>
+          <span>Fuso: América/São Paulo (BRT)</span>
+        </div>
+      </aside>
 
+      {/* Mobile Top Masthead */}
+      <header className="lg:hidden bg-[#0b1220] text-white px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded bg-primary text-white font-bold text-xs flex items-center justify-center">
+            CR
+          </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              E-mail
-            </label>
-            <div className="relative">
-              <Mail
-                size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="shirlei@centralposts.com.br"
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-md border border-slate-300 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-              />
-            </div>
+            <span className="text-sm font-bold block leading-tight">
+              Central de Redação
+            </span>
+            <span className="text-[10px] text-slate-400 block">
+              Publicação Multi-Portal
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {/* Right Sign-In Column */}
+      <main className="flex-1 lg:col-span-5 flex items-center justify-center p-5 sm:p-8 lg:p-12 bg-white lg:bg-white">
+        <div className="w-full max-w-[380px] space-y-6">
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
+              Login da Redação
+            </p>
+            <h2 className="font-serif text-2xl font-bold text-ink tracking-tight">
+              Acessar painel
+            </h2>
+            <p className="text-xs text-slate-500">
+              Informe suas credenciais para gerenciar matérias e portais.
+            </p>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Senha
-            </label>
-            <div className="relative">
-              <Lock
-                size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-9 pr-9 py-2 text-sm rounded-md border border-slate-300 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
-                title={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div
+                role="alert"
+                className="p-3 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2"
               >
-                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-dark text-white text-xs font-semibold py-2.5 rounded-md transition-colors disabled:opacity-50"
-          >
-            {loading ? (
-              <>
-                <Loader2 size={14} className="animate-spin" />
-                <span>Entrando...</span>
-              </>
-            ) : (
-              <>
-                <span>Entrar no Painel</span>
-                <ArrowRight size={14} />
-              </>
+                <AlertCircle size={15} className="text-rose-600 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
             )}
-          </button>
-        </form>
-      </div>
+
+            <div>
+              <label
+                htmlFor="login-email"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                E-mail
+              </label>
+              <div className="relative">
+                <Mail
+                  size={15}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  ref={emailRef}
+                  id="login-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="seu@email.com.br"
+                  className="w-full pl-9 pr-3 py-2.5 text-sm rounded-md border border-slate-300 bg-white text-ink placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-shadow"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="login-password"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Senha
+                </label>
+                {capsLockOn && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700">
+                    <AlertTriangle size={11} /> Caps Lock ativado
+                  </span>
+                )}
+              </div>
+              <div className="relative">
+                <Lock
+                  size={15}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  ref={passwordRef}
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyUp={handlePasswordKey}
+                  onKeyDown={handlePasswordKey}
+                  placeholder="Digite sua senha"
+                  className="w-full pl-9 pr-10 py-2.5 text-sm rounded-md border border-slate-300 bg-white text-ink placeholder:text-slate-400 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-shadow"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700"
+                  title={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none pt-0.5">
+              <input
+                type="checkbox"
+                checked={rememberEmail}
+                onChange={(e) => setRememberEmail(e.target.checked)}
+                className="rounded border-slate-300 text-primary focus:ring-primary"
+              />
+              <span>Lembrar meu e-mail neste navegador</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-dark text-white text-xs font-semibold py-3 rounded-md transition-colors disabled:opacity-50"
+            >
+              {loading ? (
+                <>
+                  <Loader2 size={15} className="animate-spin" />
+                  <span>Validando acesso...</span>
+                </>
+              ) : (
+                <>
+                  <span>Entrar na Central</span>
+                  <ArrowRight size={14} />
+                </>
+              )}
+            </button>
+          </form>
+
+          {/* Subtle Help Disclosure */}
+          <div className="pt-4 border-t border-border">
+            <button
+              type="button"
+              onClick={() => setShowHelp((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-ink"
+            >
+              <span>Problemas para entrar ou esqueceu a senha?</span>
+              <ChevronDown
+                size={13}
+                className={`transition-transform ${showHelp ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {showHelp && (
+              <div className="mt-2.5 p-3 rounded-md bg-slate-50 border border-border text-[11px] text-slate-600 leading-relaxed">
+                Caso ainda não tenha sua senha ou precise redefinir o acesso, solicite ao administrador da plataforma em{' '}
+                <strong className="text-ink">Configurações → Equipe</strong>. No primeiro acesso em servidor novo, o usuário inicial é criado automaticamente pelas variáveis{' '}
+                <code className="font-mono text-[10px]">ADMIN_EMAIL</code> e{' '}
+                <code className="font-mono text-[10px]">ADMIN_PASSWORD</code>.
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
     </div>
   )
 }
