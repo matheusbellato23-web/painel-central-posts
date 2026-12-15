@@ -1,5 +1,10 @@
 /** @type {import('next').NextConfig} */
-const rawBase = process.env.NEXT_PUBLIC_BASE_PATH || ''
+const rawBase =
+  process.env.NEXT_PUBLIC_BASE_PATH !== undefined
+    ? process.env.NEXT_PUBLIC_BASE_PATH
+    : process.env.NODE_ENV === 'production'
+    ? '/portal/admin'
+    : ''
 
 const normalizedBase =
   rawBase && rawBase.trim() !== '/'

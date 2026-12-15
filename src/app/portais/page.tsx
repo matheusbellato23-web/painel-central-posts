@@ -425,11 +425,15 @@ export default function PortaisPage() {
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600">
                       {site.cachedCategories.length} categoria(s)
                     </span>
-                    {!hasCreds && (
+                    {site.kind === 'WORDPRESS' && site.role === 'SOURCE' ? (
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                        Leitura pública (sem senha)
+                      </span>
+                    ) : !hasCreds ? (
                       <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-medium">
                         Sem credenciais
                       </span>
-                    )}
+                    ) : null}
                   </div>
 
                   {site.lastTestMessage && (
@@ -589,8 +593,11 @@ export default function PortaisPage() {
             {formKind === 'WORDPRESS' ? (
               <div className="p-3 rounded bg-slate-50 border border-border space-y-3">
                 <p className="text-[11px] font-semibold text-slate-700">
-                  Credenciais WordPress (Application Password)
+                  {formRole === 'SOURCE'
+                    ? 'Origem WordPress (leitura pública via REST API — não exige usuário nem senha)'
+                    : 'Credenciais WordPress (Application Password)'}
                 </p>
+                {formRole !== 'SOURCE' && (
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] text-slate-600 mb-1">
@@ -618,6 +625,7 @@ export default function PortaisPage() {
                     />
                   </div>
                 </div>
+                )}
                 {(formRole === 'SOURCE' || formRole === 'BOTH') && (
                   <div>
                     <label className="block text-[11px] text-slate-600 mb-1">

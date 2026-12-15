@@ -1,19 +1,6 @@
 import type { Metadata } from 'next'
-import { Archivo, Source_Serif_4 } from 'next/font/google'
 import './globals.css'
 import PortalShell from '@/components/PortalShell'
-
-const archivo = Archivo({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-archivo',
-})
-
-const sourceSerif = Source_Serif_4({
-  subsets: ['latin'],
-  weight: ['400', '600', '700'],
-  variable: '--font-source-serif',
-})
 
 export const metadata: Metadata = {
   title: 'Central de Redação | Publicação Multi-Portal',
@@ -23,7 +10,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${archivo.variable} ${sourceSerif.variable}`}>
+    <html lang="pt-BR">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body className="font-sans">
         <PortalShell>{children}</PortalShell>
       </body>

@@ -12,14 +12,14 @@ FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-ARG NEXT_PUBLIC_BASE_PATH=
+ARG NEXT_PUBLIC_BASE_PATH=/portal/admin
 ENV NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH}
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN ./node_modules/.bin/prisma generate && ./node_modules/.bin/next build
 
 FROM base AS runner
 WORKDIR /app
-ARG NEXT_PUBLIC_BASE_PATH=
+ARG NEXT_PUBLIC_BASE_PATH=/portal/admin
 ENV NODE_ENV=production
 ENV NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH}
 ENV NEXT_TELEMETRY_DISABLED=1

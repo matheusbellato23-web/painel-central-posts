@@ -387,11 +387,11 @@ export default function PortalShell({ children }: { children: React.ReactNode })
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             {summaryBadge && (
               <Link
                 href="/automacao"
-                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md border transition-colors ${
+                className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap ${
                   summaryBadge.activeAuto > 0
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
@@ -415,7 +415,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
               type="button"
               data-tour="tour-reopen-btn"
               onClick={() => dispatchStartOnboardingTour()}
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md border border-border bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md border border-border bg-white text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
             >
               <HelpCircle size={13} />
               <span>Guia rápido</span>
@@ -423,7 +423,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
 
             <Link
               href="/posts/novo"
-              className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors"
+              className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary-dark text-white text-xs font-semibold px-3 py-1.5 rounded-md transition-colors whitespace-nowrap"
             >
               <PlusSquare size={14} />
               <span>Nova Matéria</span>

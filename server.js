@@ -6,7 +6,13 @@ const dev = process.env.NODE_ENV !== 'production'
 const port = parseInt(process.env.PORT || '3000', 10)
 const hostname = process.env.BIND_HOST || '0.0.0.0'
 
-const rawBase = process.env.NEXT_PUBLIC_BASE_PATH || ''
+const rawBase =
+  process.env.NEXT_PUBLIC_BASE_PATH !== undefined
+    ? process.env.NEXT_PUBLIC_BASE_PATH
+    : !dev
+    ? '/portal/admin'
+    : ''
+
 const BASE_PATH =
   rawBase && rawBase.trim() !== '/'
     ? `/${rawBase.trim().replace(/^\/+|\/+$/g, '')}`
@@ -67,7 +73,7 @@ app
 
     server.listen(port, hostname, () => {
       console.log(
-        `[server] Ready on http://${hostname}:${port} (basePath=${BASE_PATH || '/'})`
+        `[server] Ready on http://${hostname}:${port} (basePath=${BASE_PATH || '/'}, stripPrefixCompatible=true)`
       )
 
       if (!globalThis.__autoSyncTimer) {

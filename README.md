@@ -32,5 +32,6 @@ Definidas no `.env` (padrão local):
    - `DATABASE_URL="file:/app/data/central.db"`
    - `JWT_SECRET="<chave-aleatoria-longa>"`
    - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`
-   - `NEXT_PUBLIC_BASE_PATH=""` (ou ex.: `/app/central-posts` se publicado em subpath — marcar como Build Variable)
+   - `NEXT_PUBLIC_BASE_PATH="/portal/admin"` (padrão no `Dockerfile` para `https://webcolabs.com.br/portal/admin`; defina `""` na build variable se for usar domínio raiz)
+   - No campo **Domains** do Coolify, informe sempre com `https://` (ex.: `https://webcolabs.com.br/portal/admin`) e **Ports Exposes** = `3000`.
 4. Caso use subpath no Traefik/Coolify, o servidor customizado (`server.js`) compatibiliza rotas com ou sem strip-prefix automaticamente.
