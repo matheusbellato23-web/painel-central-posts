@@ -4,6 +4,7 @@ import { getCurrentAdmin } from '@/lib/auth'
 import { fromBrazilDateTimeLocal } from '@/lib/date'
 import { enforceAutoSyncExpirations } from '@/lib/auto-sync'
 import { safeJsonParse } from '@/lib/dispatcher'
+import { isPublishTargetEnabled } from '@/lib/site-serializer'
 
 function computeExpiresAt(preset: string, customUntil?: string | null): Date | null {
   const now = Date.now()
@@ -34,7 +35,15 @@ export async function GET() {
     prisma.site.findMany({
       where: { active: true },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, kind: true, role: true, baseUrl: true },
+      select: {
+        id: true,
+        name: true,
+        kind: true,
+        role: true,
+        active: true,
+        publishEnabled: true,
+        baseUrl: true,
+      },
     }),
   ])
 
@@ -46,7 +55,7 @@ export async function GET() {
     sourceSites: sites.filter(
       (s) => s.kind === 'WORDPRESS' && (s.role === 'SOURCE' || s.role === 'BOTH')
     ),
-    targetSites: sites.filter((s) => s.role === 'TARGET' || s.role === 'BOTH'),
+    targetSites: sites.filter((s) => isPublishTargetEnabled(s)),
   })
 }
 

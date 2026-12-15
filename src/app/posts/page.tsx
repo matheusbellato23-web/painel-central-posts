@@ -42,6 +42,7 @@ interface SiteOption {
   name: string
   role: string
   active: boolean
+  publishEnabled?: boolean
 }
 
 export default function PostsListPage() {
@@ -79,7 +80,10 @@ export default function PostsListPage() {
       if (sitesRes.ok) {
         const sd = await sitesRes.json()
         const targets = (sd.sites || []).filter(
-          (s: SiteOption) => s.active && (s.role === 'TARGET' || s.role === 'BOTH')
+          (s: SiteOption) =>
+            s.active &&
+            s.publishEnabled !== false &&
+            (s.role === 'TARGET' || s.role === 'BOTH')
         )
         setSites(targets)
       }

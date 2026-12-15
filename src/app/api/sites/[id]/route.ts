@@ -31,6 +31,9 @@ export async function PUT(
       data.role = body.role
     }
     if (typeof body.active === 'boolean') data.active = body.active
+    if (typeof body.publishEnabled === 'boolean') {
+      data.publishEnabled = body.publishEnabled
+    }
     if (typeof body.wpUsername === 'string') data.wpUsername = body.wpUsername.trim()
     if (typeof body.wpAppPassword === 'string' && body.wpAppPassword.trim()) {
       data.wpAppPassword = body.wpAppPassword.trim()

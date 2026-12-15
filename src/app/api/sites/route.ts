@@ -71,6 +71,7 @@ export async function POST(request: Request) {
         kind,
         role,
         active: body.active !== false,
+        publishEnabled: body.publishEnabled !== false,
         wpUsername: String(body.wpUsername || '').trim(),
         wpAppPassword: String(body.wpAppPassword || '').trim(),
         wpDefaultAuthorId: body.wpDefaultAuthorId ? Number(body.wpDefaultAuthorId) : null,

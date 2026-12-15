@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getCurrentAdmin } from '@/lib/auth'
 import { enforceAutoSyncExpirations } from '@/lib/auto-sync'
+import { isPublishTargetEnabled, siteHasCredentials } from '@/lib/site-serializer'
 
 export async function GET() {
   const admin = await getCurrentAdmin()
@@ -47,6 +48,7 @@ export async function GET() {
         kind: true,
         role: true,
         active: true,
+        publishEnabled: true,
         wpUsername: true,
         wpAppPassword: true,
         apiKey: true,
@@ -83,15 +85,11 @@ export async function GET() {
     }),
   ])
 
-  const targetSites = sites.filter((s) => s.role === 'TARGET' || s.role === 'BOTH')
-  const sourceSites = sites.filter((s) => s.role === 'SOURCE' || s.role === 'BOTH')
+  const targetSites = sites.filter((s) => isPublishTargetEnabled(s))
+  const sourceSites = sites.filter((s) => s.active && (s.role === 'SOURCE' || s.role === 'BOTH'))
 
   const formattedSites = sites.map((s) => {
-    const hasCredentials =
-      s.kind === 'WORDPRESS' || s.kind === 'WEBCO_ADMIN'
-        ? (s.kind === 'WORDPRESS' && s.role === 'SOURCE') ||
-          (Boolean(s.wpUsername.trim()) && Boolean(s.wpAppPassword.trim()))
-        : Boolean(s.apiKey.trim())
+    const hasCredentials = siteHasCredentials(s)
     return {
       id: s.id,
       name: s.name,
@@ -100,6 +98,7 @@ export async function GET() {
       kind: s.kind,
       role: s.role,
       active: s.active,
+      publishEnabled: s.publishEnabled,
       hasCredentials,
       lastTestOk: s.lastTestOk,
       lastTestedAt: s.lastTestedAt,

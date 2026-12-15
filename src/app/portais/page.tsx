@@ -28,12 +28,14 @@ interface SiteRecord {
   kind: 'WORDPRESS' | 'WEBCO_ADMIN' | 'INTERNAL_NEXT' | 'CUSTOM_WEBHOOK'
   role: 'TARGET' | 'SOURCE' | 'BOTH'
   active: boolean
+  publishEnabled: boolean
   wpUsername: string
   hasWpAppPassword: boolean
   wpDefaultAuthorId: number | null
   wpAuthorDisplay: 'CONTENT_TOP' | 'CONTENT_BOTTOM' | 'WP_USER_ONLY'
   apiEndpoint: string
   hasApiKey: boolean
+  hasCredentials?: boolean
   defaultStatus: 'draft' | 'publish'
   defaultDateMode: 'now' | 'original'
   rehostImages: boolean
@@ -66,6 +68,7 @@ export default function PortaisPage() {
   const [centralCats, setCentralCats] = useState<CentralCat[]>([])
   const [loading, setLoading] = useState(true)
   const [testingId, setTestingId] = useState<string | null>(null)
+  const [togglingPublishId, setTogglingPublishId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null)
 
   // Site Modal
@@ -75,6 +78,7 @@ export default function PortaisPage() {
   const [formBaseUrl, setFormBaseUrl] = useState('')
   const [formKind, setFormKind] = useState<'WORDPRESS' | 'WEBCO_ADMIN' | 'INTERNAL_NEXT' | 'CUSTOM_WEBHOOK'>('WORDPRESS')
   const [formRole, setFormRole] = useState<'TARGET' | 'SOURCE' | 'BOTH'>('TARGET')
+  const [formPublishEnabled, setFormPublishEnabled] = useState(true)
   const [formWpUser, setFormWpUser] = useState('')
   const [formWpPass, setFormWpPass] = useState('')
   const [formWpAuthorId, setFormWpAuthorId] = useState('')
@@ -138,6 +142,7 @@ export default function PortaisPage() {
     setFormBaseUrl('')
     setFormKind('WORDPRESS')
     setFormRole('TARGET')
+    setFormPublishEnabled(true)
     setFormWpUser('')
     setFormWpPass('')
     setFormWpAuthorId('')
@@ -156,6 +161,7 @@ export default function PortaisPage() {
     setFormBaseUrl(site.baseUrl)
     setFormKind(site.kind)
     setFormRole(site.role)
+    setFormPublishEnabled(site.publishEnabled !== false)
     setFormWpUser(site.wpUsername || '')
     setFormWpPass('')
     setFormWpAuthorId(site.wpDefaultAuthorId ? String(site.wpDefaultAuthorId) : '')
@@ -178,6 +184,7 @@ export default function PortaisPage() {
         baseUrl: formBaseUrl,
         kind: formKind,
         role: formRole,
+        publishEnabled: formRole === 'SOURCE' ? false : formPublishEnabled,
         wpUsername: formWpUser,
         wpDefaultAuthorId: formWpAuthorId ? Number(formWpAuthorId) : null,
         wpAuthorDisplay: formWpAuthorDisplay,
@@ -225,6 +232,33 @@ export default function PortaisPage() {
       setFeedback({ type: 'err', msg: `Erro de rede ao testar ${site.name}.` })
     } finally {
       setTestingId(null)
+    }
+  }
+
+  const handleTogglePublish = async (site: SiteRecord) => {
+    const nextVal = site.publishEnabled === false
+    setTogglingPublishId(site.id)
+    setFeedback(null)
+    try {
+      const res = await fetch(apiUrl(`/api/sites/${site.id}`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publishEnabled: nextVal }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Erro ao atualizar portal.')
+      setFeedback({
+        type: 'ok',
+        msg: nextVal
+          ? `Publicação pelo painel ativada para "${site.name}".`
+          : `Publicação pelo painel desativada para "${site.name}" — alertas ocultados.`,
+      })
+      await loadAll()
+      window.dispatchEvent(new Event('central-shell-refresh'))
+    } catch (err: any) {
+      setFeedback({ type: 'err', msg: err?.message || 'Erro ao atualizar portal.' })
+    } finally {
+      setTogglingPublishId(null)
     }
   }
 
@@ -437,12 +471,43 @@ export default function PortaisPage() {
                       <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
                         Leitura pública (sem senha)
                       </span>
+                    ) : site.publishEnabled === false ? (
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-medium">
+                        Não publica pelo painel
+                      </span>
                     ) : !hasCreds ? (
                       <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-medium">
                         Sem credenciais
                       </span>
                     ) : null}
                   </div>
+
+                  {(site.role === 'TARGET' || site.role === 'BOTH') && (
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      <span className="text-[11px] font-medium text-slate-700">
+                        Publicar por este portal
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={site.publishEnabled !== false}
+                        disabled={togglingPublishId === site.id}
+                        onClick={() => handleTogglePublish(site)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-colors disabled:opacity-50 ${
+                          site.publishEnabled !== false
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                            : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            site.publishEnabled !== false ? 'bg-emerald-500' : 'bg-slate-400'
+                          }`}
+                        />
+                        <span>{site.publishEnabled !== false ? 'Sim' : 'Não'}</span>
+                      </button>
+                    </div>
+                  )}
 
                   {site.lastTestMessage && (
                     <p
@@ -737,6 +802,25 @@ export default function PortaisPage() {
                 />
               </div>
             </div>
+
+            {formRole !== 'SOURCE' && (
+              <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer p-2.5 rounded bg-slate-50 border border-border">
+                <input
+                  type="checkbox"
+                  checked={formPublishEnabled}
+                  onChange={(e) => setFormPublishEnabled(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300"
+                />
+                <div>
+                  <span className="font-semibold text-ink block">
+                    Publicar por este portal pelo painel
+                  </span>
+                  <span className="text-[11px] text-slate-500 block mt-0.5">
+                    Se desmarcado, não aparece nos destinos nem exibe alertas de credenciais pendentes.
+                  </span>
+                </div>
+              </label>
+            )}
 
             <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
               <input

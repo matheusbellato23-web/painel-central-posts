@@ -39,6 +39,7 @@ model Site {
   kind                  String   @default("WORDPRESS") // WORDPRESS | INTERNAL_NEXT | CUSTOM_WEBHOOK
   role                  String   @default("TARGET") // TARGET | SOURCE | BOTH
   active                Boolean  @default(true)
+  publishEnabled        Boolean  @default(true)
   wpUsername            String   @default("")
   wpAppPassword         String   @default("")
   wpDefaultAuthorId     Int?

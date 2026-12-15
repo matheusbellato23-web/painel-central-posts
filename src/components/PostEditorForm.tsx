@@ -46,6 +46,7 @@ interface SiteTargetOption {
   kind: string
   role: string
   active: boolean
+  publishEnabled?: boolean
   defaultStatus: string
   hasWpAppPassword: boolean
   hasApiKey: boolean
@@ -216,7 +217,10 @@ export default function PostEditorForm({
         if (Array.isArray(catData.categories)) setCentralCategories(catData.categories)
         const allSites: SiteTargetOption[] = Array.isArray(siteData.sites) ? siteData.sites : []
         const targets = allSites.filter(
-          (s) => s.active && (s.role === 'TARGET' || s.role === 'BOTH')
+          (s) =>
+            s.active &&
+            s.publishEnabled !== false &&
+            (s.role === 'TARGET' || s.role === 'BOTH')
         )
         setTargetSites(targets)
         if (Array.isArray(siteData.groups)) setGroups(siteData.groups)
@@ -1067,10 +1071,10 @@ export default function PostEditorForm({
             )}
 
             {targetSites.length === 0 ? (
-              <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                Nenhum portal de destino ativo.{' '}
-                <Link href="/portais" className="font-semibold underline">
-                  Conectar portais
+              <div className="p-3 rounded bg-slate-50 border border-border text-xs text-slate-600">
+                Nenhum portal marcado para publicar pelo painel.{' '}
+                <Link href="/portais" className="font-semibold text-primary underline">
+                  Gerenciar em Portais
                 </Link>
               </div>
             ) : (
@@ -1122,11 +1126,32 @@ export default function PostEditorForm({
                             {site.baseUrl}
                           </p>
                           {!hasCreds && (
-                            <p className="text-[10px] text-amber-700 mt-1">
-                              Credenciais pendentes em{' '}
-                              <Link href="/portais" className="underline font-semibold">
-                                Portais
-                              </Link>
+                            <p className="text-[10px] text-amber-700 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span>
+                                Credenciais pendentes em{' '}
+                                <Link href="/portais" className="underline font-semibold">
+                                  Portais
+                                </Link>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await fetch(apiUrl(`/api/sites/${site.id}`), {
+                                    method: 'PUT',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ publishEnabled: false }),
+                                  })
+                                  if (res.ok) {
+                                    setTargetSites((prev) =>
+                                      prev.filter((item) => item.id !== site.id)
+                                    )
+                                    window.dispatchEvent(new Event('central-shell-refresh'))
+                                  }
+                                }}
+                                className="text-slate-500 hover:text-ink underline"
+                              >
+                                Não publicar por aqui
+                              </button>
                             </p>
                           )}
                           {existingDisp && (

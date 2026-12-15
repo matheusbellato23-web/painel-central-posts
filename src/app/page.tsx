@@ -15,6 +15,7 @@ import {
   ExternalLink,
   CheckCircle2,
   XCircle,
+  X,
 } from 'lucide-react'
 import { apiUrl } from '@/lib/base-path'
 import { formatBrDateTime, getPostEditorialStatus } from '@/lib/date'
@@ -41,6 +42,7 @@ interface DashboardData {
     kind: string
     role: string
     active: boolean
+    publishEnabled?: boolean
     hasCredentials: boolean
     lastTestOk: boolean | null
     lastTestedAt: string | null
@@ -71,6 +73,7 @@ interface DashboardData {
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [disablingSiteId, setDisablingSiteId] = useState<string | null>(null)
 
   const loadData = async () => {
     setLoading(true)
@@ -86,8 +89,29 @@ export default function DashboardPage() {
     loadData()
   }, [])
 
+  const handleDisablePublish = async (siteId: string) => {
+    setDisablingSiteId(siteId)
+    try {
+      const res = await fetch(apiUrl(`/api/sites/${siteId}`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publishEnabled: false }),
+      })
+      if (res.ok) {
+        await loadData()
+        window.dispatchEvent(new Event('central-shell-refresh'))
+      }
+    } finally {
+      setDisablingSiteId(null)
+    }
+  }
+
   const sitesWithoutCreds = (data?.sites || []).filter(
-    (s) => (s.role === 'TARGET' || s.role === 'BOTH') && !s.hasCredentials
+    (s) =>
+      s.active &&
+      s.publishEnabled !== false &&
+      (s.role === 'TARGET' || s.role === 'BOTH') &&
+      !s.hasCredentials
   )
 
   return (
@@ -132,26 +156,46 @@ export default function DashboardPage() {
 
       {/* Setup notice for portals without credentials */}
       {sitesWithoutCreds.length > 0 && (
-        <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-xs text-amber-950">
-            <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold">
-                {sitesWithoutCreds.length} portal(is) de destino aguardando credenciais:{' '}
-                {sitesWithoutCreds.map((s) => s.name).join(', ')}.
-              </p>
-              <p className="text-amber-800 mt-0.5">
-                Configure a Senha de Aplicativo (WordPress) ou copie o código conector (Sites Internos) em Portais Conectados.
-              </p>
+        <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 flex flex-col gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs text-amber-950">
+              <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold">
+                  {sitesWithoutCreds.length} portal(is) marcado(s) para publicação aguardando credenciais:{' '}
+                  {sitesWithoutCreds.map((s) => s.name).join(', ')}.
+                </p>
+                <p className="text-amber-800 mt-0.5">
+                  Configure as credenciais em Portais Conectados ou desative o envio caso não vá publicar pelo painel nesse portal.
+                </p>
+              </div>
             </div>
+            <Link
+              href="/portais"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shrink-0 self-start sm:self-center"
+            >
+              <Globe size={13} />
+              <span>Configurar Portais</span>
+            </Link>
           </div>
-          <Link
-            href="/portais"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shrink-0"
-          >
-            <Globe size={13} />
-            <span>Configurar Portais</span>
-          </Link>
+
+          <div className="flex flex-wrap items-center gap-1.5 pl-6">
+            <span className="text-[11px] font-medium text-amber-900 mr-1">
+              Não publicar pelo painel (ocultar alerta):
+            </span>
+            {sitesWithoutCreds.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                disabled={disablingSiteId === s.id}
+                onClick={() => handleDisablePublish(s.id)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-300 bg-white/90 hover:bg-amber-100 text-[11px] font-medium text-amber-950 disabled:opacity-50"
+              >
+                <span>{s.name}</span>
+                <X size={11} />
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -361,7 +405,10 @@ export default function DashboardPage() {
                     </p>
                   </div>
                   <div className="shrink-0">
-                    {site.lastTestOk === true ? (
+                    {(site.role === 'TARGET' || site.role === 'BOTH') &&
+                    site.publishEnabled === false ? (
+                      <span className="text-[10px] text-slate-400">Não publica</span>
+                    ) : site.lastTestOk === true ? (
                       <CheckCircle2 size={14} className="text-emerald-600" />
                     ) : site.lastTestOk === false ? (
                       <XCircle size={14} className="text-rose-600" />

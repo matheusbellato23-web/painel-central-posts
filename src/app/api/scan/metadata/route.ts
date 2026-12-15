@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getCurrentAdmin } from '@/lib/auth'
 import { fetchWpCategories, fetchWpUsers } from '@/lib/wp-client'
+import { isPublishTargetEnabled, siteHasCredentials } from '@/lib/site-serializer'
 
 export async function GET(request: Request) {
   const admin = await getCurrentAdmin()
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     (s) => s.kind === 'WORDPRESS' && (s.role === 'SOURCE' || s.role === 'BOTH')
   )
   const targetSites = allSites
-    .filter((s) => s.role === 'TARGET' || s.role === 'BOTH')
+    .filter((s) => isPublishTargetEnabled(s))
     .map((s) => ({
       id: s.id,
       name: s.name,
@@ -27,10 +28,7 @@ export async function GET(request: Request) {
       baseUrl: s.baseUrl,
       kind: s.kind,
       defaultStatus: s.defaultStatus,
-      hasCredentials:
-        s.kind === 'WORDPRESS' || s.kind === 'WEBCO_ADMIN'
-          ? Boolean(s.wpUsername.trim() && s.wpAppPassword.trim())
-          : Boolean(s.apiKey.trim()),
+      hasCredentials: siteHasCredentials(s),
     }))
 
   const activeSource =

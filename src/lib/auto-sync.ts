@@ -120,7 +120,7 @@ export async function runAutoSyncRule(
 
   const orderedPosts = [...posts].reverse()
   const targetSites = await prisma.site.findMany({
-    where: { id: { in: targetSiteIds }, active: true },
+    where: { id: { in: targetSiteIds }, active: true, publishEnabled: true },
   })
 
   // Load existing synced records and live WP indexes per target
