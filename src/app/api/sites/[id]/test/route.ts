@@ -8,6 +8,7 @@ import {
   testWpConnection,
 } from '@/lib/wp-client'
 import { testInternalSiteConnection } from '@/lib/internal-client'
+import { testWebcoAdminConnection } from '@/lib/webco-admin-client'
 import { sanitizeSiteForClient } from '@/lib/site-serializer'
 
 export async function POST(
@@ -56,6 +57,15 @@ export async function POST(
         slug: c.slug,
       }))
       users = wpUsers
+    } else if (site.kind === 'WEBCO_ADMIN') {
+      const test = await testWebcoAdminConnection(
+        site.baseUrl,
+        site.wpUsername,
+        site.wpAppPassword
+      )
+      ok = test.ok
+      message = test.message
+      categories = test.categories
     } else {
       const test = await testInternalSiteConnection({
         baseUrl: site.baseUrl,

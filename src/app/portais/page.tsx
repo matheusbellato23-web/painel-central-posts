@@ -25,7 +25,7 @@ interface SiteRecord {
   name: string
   slug: string
   baseUrl: string
-  kind: 'WORDPRESS' | 'INTERNAL_NEXT' | 'CUSTOM_WEBHOOK'
+  kind: 'WORDPRESS' | 'WEBCO_ADMIN' | 'INTERNAL_NEXT' | 'CUSTOM_WEBHOOK'
   role: 'TARGET' | 'SOURCE' | 'BOTH'
   active: boolean
   wpUsername: string
@@ -72,7 +72,7 @@ export default function PortaisPage() {
   const [editingSite, setEditingSite] = useState<SiteRecord | null>(null)
   const [formName, setFormName] = useState('')
   const [formBaseUrl, setFormBaseUrl] = useState('')
-  const [formKind, setFormKind] = useState<'WORDPRESS' | 'INTERNAL_NEXT' | 'CUSTOM_WEBHOOK'>('WORDPRESS')
+  const [formKind, setFormKind] = useState<'WORDPRESS' | 'WEBCO_ADMIN' | 'INTERNAL_NEXT' | 'CUSTOM_WEBHOOK'>('WORDPRESS')
   const [formRole, setFormRole] = useState<'TARGET' | 'SOURCE' | 'BOTH'>('TARGET')
   const [formWpUser, setFormWpUser] = useState('')
   const [formWpPass, setFormWpPass] = useState('')
@@ -385,8 +385,9 @@ export default function PortaisPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {sites.map((site) => {
             const hasCreds =
-              site.kind === 'WORDPRESS'
-                ? site.role === 'SOURCE' || (Boolean(site.wpUsername) && site.hasWpAppPassword)
+              site.kind === 'WORDPRESS' || site.kind === 'WEBCO_ADMIN'
+                ? (site.kind === 'WORDPRESS' && site.role === 'SOURCE') ||
+                  (Boolean(site.wpUsername) && site.hasWpAppPassword)
                 : site.hasApiKey
 
             return (
@@ -569,7 +570,8 @@ export default function PortaisPage() {
                   className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
                 >
                   <option value="WORDPRESS">WordPress (REST API v2)</option>
-                  <option value="INTERNAL_NEXT">Código Interno (Next.js / Webco)</option>
+                  <option value="WEBCO_ADMIN">Código Interno — Login Admin (ex.: Lavras Notícias)</option>
+                  <option value="INTERNAL_NEXT">Código Interno — API Key (/api/integrations)</option>
                   <option value="CUSTOM_WEBHOOK">Webhook / API Customizada</option>
                 </select>
               </div>
@@ -590,43 +592,45 @@ export default function PortaisPage() {
               </div>
             </div>
 
-            {formKind === 'WORDPRESS' ? (
+            {formKind === 'WORDPRESS' || formKind === 'WEBCO_ADMIN' ? (
               <div className="p-3 rounded bg-slate-50 border border-border space-y-3">
                 <p className="text-[11px] font-semibold text-slate-700">
-                  {formRole === 'SOURCE'
+                  {formKind === 'WEBCO_ADMIN'
+                    ? 'Acesso Administrativo do Portal Interno (usa as rotas /api/admin/login e /api/admin/posts já existentes no site)'
+                    : formRole === 'SOURCE'
                     ? 'Origem WordPress (leitura pública via REST API — não exige usuário nem senha)'
                     : 'Credenciais WordPress (Application Password)'}
                 </p>
-                {formRole !== 'SOURCE' && (
+                {(formKind === 'WEBCO_ADMIN' || formRole !== 'SOURCE') && (
                 <div className="grid sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] text-slate-600 mb-1">
-                      Usuário WP (para destino)
+                      {formKind === 'WEBCO_ADMIN' ? 'E-mail do Admin no Portal' : 'Usuário WP (para destino)'}
                     </label>
                     <input
                       type="text"
                       value={formWpUser}
                       onChange={(e) => setFormWpUser(e.target.value)}
-                      placeholder="admin"
+                      placeholder={formKind === 'WEBCO_ADMIN' ? 'shirlei@lavrasnoticias.com' : 'admin'}
                       className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                     />
                   </div>
                   <div>
                     <label className="block text-[11px] text-slate-600 mb-1">
-                      Senha de Aplicativo{' '}
+                      {formKind === 'WEBCO_ADMIN' ? 'Senha do Admin' : 'Senha de Aplicativo'}{' '}
                       {editingSite?.hasWpAppPassword ? '(já salva — digite p/ trocar)' : ''}
                     </label>
                     <input
                       type="password"
                       value={formWpPass}
                       onChange={(e) => setFormWpPass(e.target.value)}
-                      placeholder="xxxx xxxx xxxx xxxx"
+                      placeholder={formKind === 'WEBCO_ADMIN' ? '••••••••' : 'xxxx xxxx xxxx xxxx'}
                       className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                     />
                   </div>
                 </div>
                 )}
-                {(formRole === 'SOURCE' || formRole === 'BOTH') && (
+                {formKind === 'WORDPRESS' && (formRole === 'SOURCE' || formRole === 'BOTH') && (
                   <div>
                     <label className="block text-[11px] text-slate-600 mb-1">
                       ID do Autor Padrão na Varredura (opcional)

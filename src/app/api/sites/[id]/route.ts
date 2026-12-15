@@ -24,7 +24,7 @@ export async function PUT(
     if (typeof body.baseUrl === 'string' && body.baseUrl.trim()) {
       data.baseUrl = normalizeBaseUrl(body.baseUrl)
     }
-    if (['WORDPRESS', 'INTERNAL_NEXT', 'CUSTOM_WEBHOOK'].includes(body.kind)) {
+    if (['WORDPRESS', 'WEBCO_ADMIN', 'INTERNAL_NEXT', 'CUSTOM_WEBHOOK'].includes(body.kind)) {
       data.kind = body.kind
     }
     if (['TARGET', 'SOURCE', 'BOTH'].includes(body.role)) {

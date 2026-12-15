@@ -58,7 +58,8 @@ export function getWpStatusLabel(status?: string | null): string {
 
 export function getSiteKindLabel(kind: string): string {
   if (kind === 'WORDPRESS') return 'WordPress'
-  if (kind === 'INTERNAL_NEXT') return 'Código Interno'
+  if (kind === 'WEBCO_ADMIN') return 'Código Interno (Admin)'
+  if (kind === 'INTERNAL_NEXT') return 'Código Interno (API Key)'
   if (kind === 'CUSTOM_WEBHOOK') return 'Webhook / API'
   return kind
 }

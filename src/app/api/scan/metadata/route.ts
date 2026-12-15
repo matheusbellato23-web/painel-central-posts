@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       kind: s.kind,
       defaultStatus: s.defaultStatus,
       hasCredentials:
-        s.kind === 'WORDPRESS'
+        s.kind === 'WORDPRESS' || s.kind === 'WEBCO_ADMIN'
           ? Boolean(s.wpUsername.trim() && s.wpAppPassword.trim())
           : Boolean(s.apiKey.trim()),
     }))

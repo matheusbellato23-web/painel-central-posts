@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}))
     const name = String(body.name || '').trim()
     const baseUrl = normalizeBaseUrl(String(body.baseUrl || ''))
-    const kind = ['WORDPRESS', 'INTERNAL_NEXT', 'CUSTOM_WEBHOOK'].includes(body.kind)
+    const kind = ['WORDPRESS', 'WEBCO_ADMIN', 'INTERNAL_NEXT', 'CUSTOM_WEBHOOK'].includes(body.kind)
       ? String(body.kind)
       : 'WORDPRESS'
     const role = ['TARGET', 'SOURCE', 'BOTH'].includes(body.role)

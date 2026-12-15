@@ -1023,7 +1023,7 @@ export default function PostEditorForm({
                     expanded: false,
                   }
                   const hasCreds =
-                    site.kind === 'WORDPRESS'
+                    site.kind === 'WORDPRESS' || site.kind === 'WEBCO_ADMIN'
                       ? Boolean(site.wpUsername && site.hasWpAppPassword)
                       : Boolean(site.hasApiKey)
                   const existingDisp = dispatchBySite.get(site.id)

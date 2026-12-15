@@ -88,8 +88,9 @@ export async function GET() {
 
   const formattedSites = sites.map((s) => {
     const hasCredentials =
-      s.kind === 'WORDPRESS'
-        ? s.role === 'SOURCE' || (Boolean(s.wpUsername.trim()) && Boolean(s.wpAppPassword.trim()))
+      s.kind === 'WORDPRESS' || s.kind === 'WEBCO_ADMIN'
+        ? (s.kind === 'WORDPRESS' && s.role === 'SOURCE') ||
+          (Boolean(s.wpUsername.trim()) && Boolean(s.wpAppPassword.trim()))
         : Boolean(s.apiKey.trim())
     return {
       id: s.id,

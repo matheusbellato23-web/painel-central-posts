@@ -15,6 +15,12 @@ import {
   upsertTargetWpPost,
 } from '@/lib/wp-client'
 import { dispatchToInternalSite } from '@/lib/internal-client'
+import {
+  fetchWebcoAdminCategories,
+  loginWebcoAdmin,
+  uploadBufferToWebcoAdmin,
+  upsertWebcoAdminPost,
+} from '@/lib/webco-admin-client'
 
 export interface CachedSiteCategory {
   id: string
@@ -221,13 +227,19 @@ export function resolveCategoriesForTargetSite(params: {
     }
   }
 
-  if (params.alwaysIncludeFallback && params.fallbackCategoryId) {
-    resolved.add(String(params.fallbackCategoryId))
+  const resolvedFallback = params.fallbackCategoryId
+    ? byId.get(params.fallbackCategoryId) ||
+      bySlug.get(params.fallbackCategoryId.toLowerCase()) ||
+      params.fallbackCategoryId
+    : ''
+
+  if (params.alwaysIncludeFallback && resolvedFallback) {
+    resolved.add(resolvedFallback)
   }
 
   if (resolved.size === 0) {
-    if (params.fallbackCategoryId) {
-      resolved.add(String(params.fallbackCategoryId))
+    if (resolvedFallback) {
+      resolved.add(resolvedFallback)
     } else if (params.siteCachedCategories[0]) {
       resolved.add(String(params.siteCachedCategories[0].id))
     } else if (params.centralCategorySlugs.length > 0) {
@@ -426,6 +438,111 @@ export async function dispatchCentralPostToSite(
       remotePostId = String(wpResult.id)
       remoteSlug = wpResult.slug
       remoteUrl = wpResult.link
+    } else if (site.kind === 'WEBCO_ADMIN') {
+      if (!site.wpUsername.trim() || !site.wpAppPassword.trim()) {
+        throw new Error(
+          `Portal "${site.name}" está sem e-mail ou senha administrativa configurada.`
+        )
+      }
+
+      const cookieHeader = await loginWebcoAdmin(
+        site.baseUrl,
+        site.wpUsername,
+        site.wpAppPassword
+      )
+
+      if (cachedCategories.length === 0) {
+        cachedCategories = await fetchWebcoAdminCategories(site.baseUrl, cookieHeader)
+        if (cachedCategories.length > 0) {
+          await prisma.site.update({
+            where: { id: site.id },
+            data: { cachedCategoriesJson: JSON.stringify(cachedCategories) },
+          })
+        }
+      }
+
+      const resolvedCategoryIds = resolveCategoriesForTargetSite({
+        centralCategorySlugs: postCategories,
+        siteCachedCategories: cachedCategories,
+        manualMapping,
+        fallbackCategoryId: site.fallbackCategoryId,
+        alwaysIncludeFallback: site.alwaysIncludeFallback,
+        explicitOverrideIds: explicitCategories,
+      })
+
+      let finalCover = post.coverImage
+      if (post.coverImage && (options.rehostImages ?? site.rehostImages)) {
+        try {
+          const media = await loadMediaPayload(post.coverImage)
+          if (media) {
+            finalCover = await uploadBufferToWebcoAdmin({
+              baseUrl: site.baseUrl,
+              cookieHeader,
+              buffer: media.buffer,
+              filename: media.filename,
+              mimeType: media.mimeType,
+            })
+            rehostedCount++
+          }
+        } catch (err: any) {
+          warnings.push(`Capa mantida na URL original: ${err?.message || 'erro'}`)
+        }
+      }
+
+      let finalHtml = post.contentHtml
+      if ((options.rehostImages ?? site.rehostImages) && finalHtml) {
+        const matches = finalHtml.match(/<img\b[^>]*>/gi) || []
+        const uploadedUrlMap = new Map<string, string>()
+        for (const tag of matches) {
+          const m = tag.match(/\bsrc=["']([^"']+)["']/i)
+          if (!m) continue
+          const src = m[1].trim()
+          if (!src || src.startsWith('data:')) continue
+          let uploadedUrl = uploadedUrlMap.get(src)
+          if (!uploadedUrl) {
+            const media = await loadMediaPayload(src).catch(() => null)
+            if (media) {
+              try {
+                uploadedUrl = await uploadBufferToWebcoAdmin({
+                  baseUrl: site.baseUrl,
+                  cookieHeader,
+                  buffer: media.buffer,
+                  filename: media.filename,
+                  mimeType: media.mimeType,
+                })
+                uploadedUrlMap.set(src, uploadedUrl)
+                rehostedCount++
+              } catch (err: any) {
+                warnings.push(`Imagem inline mantida na origem: ${err?.message || 'erro'}`)
+              }
+            }
+          }
+          if (uploadedUrl) {
+            finalHtml = finalHtml.split(src).join(uploadedUrl)
+          }
+        }
+      }
+
+      const webcoRes = await upsertWebcoAdminPost({
+        baseUrl: site.baseUrl,
+        cookieHeader,
+        existingPostId:
+          options.updateIfExisting !== false ? existingDispatch?.remotePostId : null,
+        title: post.title,
+        slug: post.slug,
+        excerpt: post.excerpt || '',
+        content: finalHtml,
+        coverImage: finalCover,
+        authorName: post.authorName,
+        categoryIds: resolvedCategoryIds,
+        featured: featuredOnTarget,
+        status: wpStatus,
+        publishedAt: effectiveDate,
+      })
+
+      remotePostId = webcoRes.remotePostId
+      remoteSlug = webcoRes.remoteSlug
+      remoteUrl = webcoRes.remoteUrl
     } else {
       // INTERNAL_NEXT or CUSTOM_WEBHOOK
       const resolvedCategories = resolveCategoriesForTargetSite({
