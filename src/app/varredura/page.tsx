@@ -261,7 +261,7 @@ export default function VarreduraPage() {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Erro ao coletar pendentes.')
       if (!data.items?.length) {
-        setToast({ type: 'ok', msg: 'Nenhuma matéria pendente neste filtro.' })
+        setToast({ type: 'ok', msg: 'Nenhuma matéria não replicada neste filtro.' })
         return
       }
       setBatchItems(data.items)
@@ -342,7 +342,7 @@ export default function VarreduraPage() {
             ) : (
               <Layers size={13} />
             )}
-            <span>Lote com Todas Pendentes</span>
+            <span>Lote com Não Replicadas</span>
           </button>
         </div>
       </div>
@@ -477,7 +477,7 @@ export default function VarreduraPage() {
 
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              Situação
+              Situação no Destino
             </label>
             <select
               value={statusFilter}
@@ -487,9 +487,9 @@ export default function VarreduraPage() {
               }}
               className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
             >
-              <option value="all">Todas</option>
-              <option value="pending">Somente pendentes</option>
-              <option value="synced">Já replicadas / no destino</option>
+              <option value="all">Todas (publicadas na origem)</option>
+              <option value="pending">Ainda não replicadas no destino</option>
+              <option value="synced">Já replicadas / existentes no destino</option>
             </select>
           </div>
 
@@ -540,9 +540,15 @@ export default function VarreduraPage() {
 
       {/* Results List */}
       <div className="bg-white rounded-lg border border-border overflow-hidden">
+        <div className="px-4 py-2 bg-sky-50/80 border-b border-sky-100 text-[11px] text-sky-900">
+          A varredura lê automaticamente as matérias já <strong>publicadas</strong> no WordPress de origem. Rascunhos e revisões pendentes do site original não entram nesta lista.
+        </div>
         <div className="px-4 py-2.5 border-b border-border bg-slate-50 flex items-center justify-between text-xs text-slate-600">
           <span className="tabular-nums">
-            {total} matéria(s) encontrada(s) na origem · Página {page} de {Math.max(1, totalPages)}
+            {statusFilter === 'all'
+              ? `${total} matéria(s) publicada(s) na origem`
+              : `${posts.length} nesta página (${total} publicada(s) na origem)`}{' '}
+            · Página {page} de {Math.max(1, totalPages)}
           </span>
           <button
             type="button"
@@ -570,8 +576,31 @@ export default function VarreduraPage() {
             <span>Consultando WordPress origem...</span>
           </div>
         ) : posts.length === 0 ? (
-          <div className="p-10 text-center text-xs text-slate-500">
-            Nenhuma matéria encontrada para os filtros selecionados.
+          <div className="p-10 text-center space-y-2 text-xs text-slate-500">
+            {statusFilter === 'synced' ? (
+              <>
+                <p className="font-semibold text-slate-700">
+                  Nenhuma matéria deste período foi replicada para o destino ainda.
+                </p>
+                <p>
+                  As matérias já publicadas no portal de origem aparecem em{' '}
+                  <strong>Todas (publicadas na origem)</strong> ou{' '}
+                  <strong>Ainda não replicadas no destino</strong>.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('all')
+                    setPage(1)
+                  }}
+                  className="inline-flex items-center px-3 py-1.5 rounded bg-primary text-white font-semibold mt-1"
+                >
+                  Mostrar publicadas na origem
+                </button>
+              </>
+            ) : (
+              <p>Nenhuma matéria encontrada para os filtros selecionados.</p>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-border">
@@ -614,28 +643,31 @@ export default function VarreduraPage() {
                         >
                           {post.title}
                         </a>
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border bg-emerald-50 text-emerald-700 border-emerald-200">
+                          Publicada na origem
+                        </span>
                         <span
                           className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
                             post.syncState === 'PENDING'
                               ? 'bg-amber-50 text-amber-800 border-amber-200'
                               : post.syncState === 'FAILED'
                               ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-sky-50 text-sky-700 border-sky-200'
                           }`}
                         >
                           {post.syncState === 'PENDING'
-                            ? 'Pendente'
+                            ? 'Não replicada'
                             : post.syncState === 'FAILED'
-                            ? 'Falhou'
+                            ? 'Falhou no envio'
                             : post.syncState === 'EXISTS_TARGET'
                             ? 'Já existe no destino'
-                            : 'Replicada'}
+                            : 'Já replicada'}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         #{post.id} · {formatBrDateTime(post.date)} · {post.authorName}
                         {post.categoryNames.length > 0
-                          ? ` · ${post.categoryNames.slice(0, 2).join(', ')}`
+                          ? ` · ${post.categoryNames.join(', ')}`
                           : ''}
                       </p>
                     </div>
