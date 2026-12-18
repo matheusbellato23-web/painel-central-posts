@@ -77,7 +77,10 @@ export async function PUT(
     const now = new Date()
     const parsedDate = fromBrazilDateTimeLocal(body.publishedAt)
 
-    if (body.scheduleMode === 'draft') {
+    if (body.publishNow === true) {
+      data.status = 'PUBLISHED'
+      data.publishedAt = now
+    } else if (body.scheduleMode === 'draft') {
       data.status = 'DRAFT'
       if (parsedDate) data.publishedAt = parsedDate
     } else if (body.scheduleMode === 'schedule') {
@@ -162,6 +165,35 @@ export async function PUT(
                 updateIfExisting: true,
               })
             })
+        )
+        for (const r of settled) {
+          if (r.status === 'fulfilled') dispatchResults.push(r.value)
+        }
+      }
+    } else if (body.publishNow === true) {
+      const existingDispatches = await prisma.postDispatch.findMany({
+        where: {
+          postId: updated.id,
+          state: { in: ['SCHEDULED', 'DRAFT', 'PENDING'] },
+        },
+        select: { siteId: true, featuredOnTarget: true, targetCategoryIdsJson: true },
+      })
+      if (existingDispatches.length > 0) {
+        const settled = await Promise.allSettled(
+          existingDispatches.map((d) => {
+            let catIds: string[] | undefined
+            try {
+              const parsed = JSON.parse(d.targetCategoryIdsJson || '[]')
+              if (Array.isArray(parsed) && parsed.length > 0) catIds = parsed.map(String)
+            } catch {}
+            return dispatchCentralPostToSite(updated.id, d.siteId, {
+              targetStatus: 'publish',
+              targetCategoryIds: catIds,
+              featuredOnTarget: d.featuredOnTarget,
+              scheduledFor: now,
+              updateIfExisting: true,
+            })
+          })
         )
         for (const r of settled) {
           if (r.status === 'fulfilled') dispatchResults.push(r.value)

@@ -188,6 +188,12 @@ export default function PostEditorForm({
     authorName?: string
     contentHtml: string
     coverImage: string
+    categories?: string[]
+    tagsInput?: string
+    featured?: boolean
+    publishMode?: PublishMode
+    publishedAt?: string
+    serverDraftId?: string | null
     savedAt: string
   } | null>(null)
   const [authorPresets, setAuthorPresets] = useState<string[]>(['Redação'])
@@ -195,6 +201,20 @@ export default function PostEditorForm({
   const storageKey = `central_post_draft_${initialData.id || 'new'}`
   const isMountedRef = useRef(false)
   const isSubmittingRef = useRef(false)
+
+  // Server auto-save (rascunho) + aviso de alterações não salvas
+  const [autoSaveStatus, setAutoSaveStatus] = useState<
+    'idle' | 'saving' | 'saved_server' | 'error'
+  >('idle')
+  const [lastServerSavedAt, setLastServerSavedAt] = useState<string | null>(null)
+  const postIdRef = useRef<string | null>(initialData.id || null)
+  const serverStatusRef = useRef<string | null>(initialData.status || null)
+  const autoSavePromiseRef = useRef<Promise<void> | null>(null)
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastServerSnapshotRef = useRef<string>('')
+  const baselineSnapshotRef = useRef<string>('')
+  const mountedAtRef = useRef<number>(Date.now())
+  const isDirtyRef = useRef(false)
 
   useEffect(() => {
     const nowLocal = toBrazilDateTimeLocal(new Date())
@@ -297,7 +317,8 @@ export default function PostEditorForm({
       const differs =
         !isEditing ||
         parsed.title !== (initialData.title || '') ||
-        parsed.contentHtml !== (initialData.contentHtml || '')
+        parsed.contentHtml !== (initialData.contentHtml || '') ||
+        (parsed.excerpt || '') !== (initialData.excerpt || '')
       if (differs) setRecoveredDraft(parsed)
     } catch {}
   }, [storageKey, isEditing, initialData.title, initialData.contentHtml])
@@ -321,6 +342,12 @@ export default function PostEditorForm({
           authorName,
           contentHtml,
           coverImage,
+          categories: selectedCategories,
+          tagsInput,
+          featured,
+          publishMode,
+          publishedAt,
+          serverDraftId: postIdRef.current,
           savedAt: new Date().toISOString(),
         })
       )
@@ -328,7 +355,181 @@ export default function PostEditorForm({
         new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       )
     } catch {}
-  }, [title, slug, excerpt, authorName, contentHtml, coverImage, storageKey])
+  }, [
+    title,
+    slug,
+    excerpt,
+    authorName,
+    contentHtml,
+    coverImage,
+    selectedCategories,
+    tagsInput,
+    featured,
+    publishMode,
+    publishedAt,
+    storageKey,
+  ])
+
+  const buildDraftSnapshot = useCallback(
+    () =>
+      JSON.stringify({
+        title: title.trim(),
+        slug: slug.trim(),
+        excerpt: excerpt.trim(),
+        contentHtml,
+        coverImage: coverImage.trim(),
+        authorName: authorName.trim(),
+        selectedCategories,
+        tagsInput,
+        featured,
+      }),
+    [title, slug, excerpt, contentHtml, coverImage, authorName, selectedCategories, tagsInput, featured]
+  )
+
+  const runServerAutoSave = useCallback(async () => {
+    if (isSubmittingRef.current || autoSavePromiseRef.current) return
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return
+    // Só salva automaticamente matérias novas ou rascunhos — nunca rebaixa publicadas/agendadas
+    if (serverStatusRef.current && serverStatusRef.current !== 'DRAFT') return
+
+    const plain = contentHtml.replace(/<[^>]+>/g, '').trim()
+    const hasMedia = /<(img|video|iframe)\b/i.test(contentHtml)
+    if (title.trim().length < 3 || (!plain && !hasMedia)) return
+
+    const snapshot = buildDraftSnapshot()
+    if (snapshot === lastServerSnapshotRef.current) return
+
+    const run = async () => {
+      setAutoSaveStatus('saving')
+      try {
+        const tags = tagsInput
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+        const targetId = postIdRef.current
+        const baseBody = {
+          title: title.trim(),
+          slug: slug.trim() || slugify(title),
+          excerpt: excerpt.trim() || null,
+          contentHtml,
+          coverImage: coverImage.trim() || null,
+          authorName: authorName.trim() || 'Redação',
+          categories: selectedCategories,
+          tags,
+          featured,
+          scheduleMode: 'draft',
+          publishedAt,
+        }
+        const url = targetId ? apiUrl(`/api/posts/${targetId}`) : apiUrl('/api/posts')
+        const method = targetId ? 'PUT' : 'POST'
+
+        let res = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(baseBody),
+        })
+
+        if (res.status === 409 && !targetId) {
+          const uniqueSlug = `${baseBody.slug || 'rascunho'}-${Date.now().toString().slice(-4)}`
+          res = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...baseBody, slug: uniqueSlug }),
+          })
+          if (res.ok) {
+            setSlug(uniqueSlug)
+            setSlugManuallyEdited(true)
+          }
+        }
+
+        if (!res.ok) {
+          setAutoSaveStatus('error')
+          return
+        }
+
+        const data = await res.json()
+        const saved = data?.post
+        if (saved?.id) {
+          if (!postIdRef.current) {
+            postIdRef.current = saved.id
+            setPostId(saved.id)
+            if (typeof window !== 'undefined') {
+              window.history.replaceState(null, '', apiUrl(`/posts/${saved.id}`))
+            }
+          }
+          serverStatusRef.current = saved.status || 'DRAFT'
+        }
+        lastServerSnapshotRef.current = snapshot
+        baselineSnapshotRef.current = snapshot
+        isDirtyRef.current = false
+        setAutoSaveStatus('saved_server')
+        setLastServerSavedAt(
+          new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        )
+      } catch {
+        setAutoSaveStatus('error')
+      }
+    }
+
+    const promise = run().finally(() => {
+      autoSavePromiseRef.current = null
+    })
+    autoSavePromiseRef.current = promise
+    await promise
+  }, [
+    buildDraftSnapshot,
+    contentHtml,
+    title,
+    slug,
+    excerpt,
+    coverImage,
+    authorName,
+    selectedCategories,
+    tagsInput,
+    featured,
+    publishedAt,
+  ])
+
+  // Marca alterações e agenda o auto-salvamento (4s após parar de digitar)
+  useEffect(() => {
+    const snapshot = buildDraftSnapshot()
+    // Primeiros instantes: o editor normaliza o HTML — usar como linha de base
+    if (Date.now() - mountedAtRef.current < 1500) {
+      baselineSnapshotRef.current = snapshot
+      if (!lastServerSnapshotRef.current && postIdRef.current) {
+        lastServerSnapshotRef.current = snapshot
+      }
+      return
+    }
+    if (snapshot === baselineSnapshotRef.current) return
+    isDirtyRef.current = true
+
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
+    autoSaveTimerRef.current = setTimeout(() => {
+      runServerAutoSave()
+    }, 4000)
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
+    }
+  }, [buildDraftSnapshot, runServerAutoSave])
+
+  // Reenvia o rascunho assim que a internet voltar
+  useEffect(() => {
+    if (isOnline && isDirtyRef.current) {
+      runServerAutoSave()
+    }
+  }, [isOnline, runServerAutoSave])
+
+  // Avisa antes de fechar/recarregar a aba com alterações não salvas
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (!isDirtyRef.current || isSubmittingRef.current) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handler)
+    return () => window.removeEventListener('beforeunload', handler)
+  }, [])
 
   const handleTitleChange = (val: string) => {
     setTitle(val)
@@ -474,11 +675,18 @@ export default function PostEditorForm({
       return
     }
 
+    let effectivePublishedAt = publishedAt
     if (options.mode === 'schedule') {
       const d = fromBrazilDateTimeLocal(publishedAt)
       if (!d || d.getTime() <= Date.now()) {
         setError('Escolha uma data e hora futura (Horário de Brasília) para agendar.')
         return
+      }
+    } else if (options.mode === 'now') {
+      const d = fromBrazilDateTimeLocal(publishedAt)
+      if (d && d.getTime() > Date.now()) {
+        effectivePublishedAt = toBrazilDateTimeLocal(new Date())
+        setPublishedAt(effectivePublishedAt)
       }
     }
 
@@ -488,16 +696,27 @@ export default function PostEditorForm({
       return
     }
 
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current)
+      autoSaveTimerRef.current = null
+    }
+
     setSaving(true)
     isSubmittingRef.current = true
     try {
+      // Evita race condition com o rascunho automático em andamento
+      if (autoSavePromiseRef.current) {
+        await autoSavePromiseRef.current
+      }
+
       const tags = tagsInput
         .split(',')
         .map((t) => t.trim())
         .filter(Boolean)
 
-      const url = postId ? apiUrl(`/api/posts/${postId}`) : apiUrl('/api/posts')
-      const method = postId ? 'PUT' : 'POST'
+      const targetId = postIdRef.current || postId
+      const url = targetId ? apiUrl(`/api/posts/${targetId}`) : apiUrl('/api/posts')
+      const method = targetId ? 'PUT' : 'POST'
 
       const res = await fetch(url, {
         method,
@@ -513,7 +732,7 @@ export default function PostEditorForm({
           tags,
           featured,
           scheduleMode: options.mode,
-          publishedAt,
+          publishedAt: effectivePublishedAt,
           dispatchTargets,
           dispatchNow: options.dispatchNow,
         }),
@@ -526,6 +745,7 @@ export default function PostEditorForm({
 
       try {
         localStorage.removeItem(storageKey)
+        localStorage.removeItem('central_post_draft_new')
         const usedAuthor = authorName.trim()
         if (usedAuthor) {
           const prevRaw = localStorage.getItem(RECENT_AUTHORS_KEY)
@@ -545,6 +765,14 @@ export default function PostEditorForm({
 
       const savedPost = data.post
       if (savedPost?.id) {
+        postIdRef.current = savedPost.id
+        serverStatusRef.current =
+          savedPost.status ||
+          (options.mode === 'draft'
+            ? 'DRAFT'
+            : options.mode === 'schedule'
+            ? 'SCHEDULED'
+            : 'PUBLISHED')
         setPostId(savedPost.id)
         if (Array.isArray(savedPost.dispatches)) {
           setDispatches(savedPost.dispatches)
@@ -553,6 +781,15 @@ export default function PostEditorForm({
           window.history.replaceState(null, '', apiUrl(`/posts/${savedPost.id}`))
         }
       }
+
+      const cleanSnap = buildDraftSnapshot()
+      lastServerSnapshotRef.current = cleanSnap
+      baselineSnapshotRef.current = cleanSnap
+      isDirtyRef.current = false
+      setAutoSaveStatus('saved_server')
+      setLastServerSavedAt(
+        new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      )
 
       if (options.dispatchNow) {
         const results = Array.isArray(data.dispatchResults) ? data.dispatchResults : []
@@ -628,6 +865,19 @@ export default function PostEditorForm({
   const selectedCount = targetSites.filter((s) => siteOverrides[s.id]?.selected).length
   const dispatchBySite = new Map(dispatches.map((d) => [d.siteId, d]))
 
+  const parsedScheduleDate = fromBrazilDateTimeLocal(publishedAt)
+  const hasMounted = Boolean(minScheduleDateTime)
+  const isScheduledFuture = Boolean(
+    hasMounted && parsedScheduleDate && parsedScheduleDate.getTime() > Date.now()
+  )
+  const scheduledLabel = parsedScheduleDate ? formatBrDateTime(parsedScheduleDate) : ''
+  const todayAt18Br = hasMounted ? getBrazilPresetDateTime(0, 18) : ''
+  const isToday18Future = Boolean(
+    hasMounted &&
+      fromBrazilDateTimeLocal(todayAt18Br) &&
+      fromBrazilDateTimeLocal(todayAt18Br)!.getTime() > Date.now()
+  )
+
   return (
     <div className="max-w-7xl mx-auto space-y-5 pb-20 md:pb-6">
       {/* Header */}
@@ -661,10 +911,23 @@ export default function PostEditorForm({
                   : 'Publicação'}
               </span>
             </div>
-            <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-500">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
               {!isOnline ? (
                 <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
-                  <CloudOff size={12} /> Sem conexão — backup salvo no navegador
+                  <CloudOff size={12} /> Sem conexão — rascunho protegido neste aparelho
+                </span>
+              ) : autoSaveStatus === 'saving' ? (
+                <span className="inline-flex items-center gap-1 text-primary font-medium">
+                  <Loader2 size={12} className="animate-spin" /> Salvando rascunho automático...
+                </span>
+              ) : autoSaveStatus === 'saved_server' ? (
+                <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                  <Cloud size={12} /> Salvo automaticamente{lastServerSavedAt ? ` às ${lastServerSavedAt}` : ''}
+                </span>
+              ) : autoSaveStatus === 'error' ? (
+                <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+                  <Cloud size={12} /> Falha na nuvem — backup local ativo
+                  {localBackupTime ? ` (${localBackupTime})` : ''}
                 </span>
               ) : localBackupTime ? (
                 <span className="inline-flex items-center gap-1 text-slate-500">
@@ -741,6 +1004,22 @@ export default function PostEditorForm({
                 if (recoveredDraft.authorName) setAuthorName(recoveredDraft.authorName)
                 setContentHtml(recoveredDraft.contentHtml || '')
                 setCoverImage(recoveredDraft.coverImage || '')
+                if (Array.isArray(recoveredDraft.categories) && recoveredDraft.categories.length > 0) {
+                  setSelectedCategories(recoveredDraft.categories)
+                }
+                if (typeof recoveredDraft.tagsInput === 'string') {
+                  setTagsInput(recoveredDraft.tagsInput)
+                }
+                if (typeof recoveredDraft.featured === 'boolean') {
+                  setFeatured(recoveredDraft.featured)
+                }
+                if (recoveredDraft.publishMode) setPublishMode(recoveredDraft.publishMode)
+                if (recoveredDraft.publishedAt) setPublishedAt(recoveredDraft.publishedAt)
+                if (recoveredDraft.serverDraftId && !postIdRef.current) {
+                  postIdRef.current = recoveredDraft.serverDraftId
+                  setPostId(recoveredDraft.serverDraftId)
+                }
+                isDirtyRef.current = true
                 setRecoveredDraft(null)
               }}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-primary text-white text-xs font-semibold"
@@ -931,7 +1210,7 @@ export default function PostEditorForm({
                     setSlug(e.target.value)
                   }}
                   placeholder="url-da-materia"
-                  className="w-full text-xs font-mono px-3 py-2 rounded-md border border-slate-300 bg-slate-50 focus:outline-none focus:border-primary"
+                  className="w-full text-base sm:text-xs font-mono px-3 py-2 rounded-md border border-slate-300 bg-slate-50 focus:outline-none focus:border-primary"
                 />
               </div>
 
@@ -945,7 +1224,7 @@ export default function PostEditorForm({
                   value={authorName}
                   onChange={(e) => setAuthorName(e.target.value)}
                   placeholder="Redação"
-                  className="w-full text-xs px-3 py-2 rounded-md border border-slate-300 focus:outline-none focus:border-primary"
+                  className="w-full text-base sm:text-xs px-3 py-2 rounded-md border border-slate-300 focus:outline-none focus:border-primary"
                 />
                 <datalist id="central-author-suggestions">
                   {authorPresets.map((preset) => (
@@ -964,7 +1243,7 @@ export default function PostEditorForm({
                 placeholder="Resumo curto exibido na capa dos portais..."
                 value={excerpt}
                 onChange={(e) => setExcerpt(e.target.value)}
-                className="w-full text-sm px-3 py-2 rounded-md border border-slate-300 focus:outline-none focus:border-primary resize-y"
+                className="w-full text-base sm:text-sm px-3 py-2 rounded-md border border-slate-300 focus:outline-none focus:border-primary resize-y"
               />
             </div>
           </div>
@@ -1000,7 +1279,22 @@ export default function PostEditorForm({
             {activeTab === 'edit' ? (
               <RichTextEditor value={contentHtml} onChange={setContentHtml} />
             ) : (
-              <div className="p-5 bg-slate-50 border border-border rounded-md min-h-[380px]">
+              <div className="p-4 sm:p-5 bg-slate-50 border border-border rounded-md min-h-[380px]">
+                {selectedCategories.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-2.5">
+                    {selectedCategories.map((slugItem) => {
+                      const cat = centralCategories.find((c) => c.slug === slugItem)
+                      return (
+                        <span
+                          key={slugItem}
+                          className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-primary text-white"
+                        >
+                          {cat?.name || slugItem}
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
                 <h2 className="font-serif font-bold text-2xl text-ink mb-2">
                   {title || 'Título da Matéria'}
                 </h2>
@@ -1011,6 +1305,7 @@ export default function PostEditorForm({
                 )}
                 <p className="text-xs text-slate-500 mb-4 pb-3 border-b border-border">
                   Por <strong className="text-ink">{authorName.trim() || 'Redação'}</strong>
+                  {scheduledLabel ? ` · ${scheduledLabel} (Brasília)` : ''}
                 </p>
                 {coverImage && (
                   <img
@@ -1301,7 +1596,7 @@ export default function PostEditorForm({
                 value={authorName}
                 onChange={(e) => setAuthorName(e.target.value)}
                 placeholder="Digite o autor desta matéria (ex: Redação)"
-                className="w-full text-xs px-2.5 py-2 rounded-md border border-slate-300 bg-white focus:outline-none focus:border-primary"
+                className="w-full text-base sm:text-xs px-2.5 py-2 rounded-md border border-slate-300 bg-white focus:outline-none focus:border-primary"
               />
               {authorPresets.length > 0 && (
                 <div className="flex flex-wrap gap-1 pt-0.5">
@@ -1396,7 +1691,7 @@ export default function PostEditorForm({
                     setPublishMode('schedule')
                   }
                 }}
-                className="w-full text-xs px-2.5 py-2 rounded-md border border-slate-300 bg-white focus:outline-none focus:border-primary"
+                className="w-full text-base sm:text-xs px-2.5 py-2 rounded-md border border-slate-300 bg-white focus:outline-none focus:border-primary"
               />
               {publishMode === 'schedule' && (
                 <div className="flex flex-wrap gap-1.5 mt-2">
@@ -1406,6 +1701,19 @@ export default function PostEditorForm({
                     className="px-2 py-1 rounded border border-indigo-200 bg-indigo-50/70 text-[11px] font-medium text-indigo-700"
                   >
                     +1 hora
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isToday18Future}
+                    title={
+                      isToday18Future
+                        ? 'Agendar para hoje às 18h (Brasília)'
+                        : 'O horário de hoje às 18h já passou'
+                    }
+                    onClick={() => setPublishedAt(getBrazilPresetDateTime(0, 18))}
+                    className="px-2 py-1 rounded border border-indigo-200 bg-indigo-50/70 text-[11px] font-medium text-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Hoje 18h
                   </button>
                   <button
                     type="button"
@@ -1422,6 +1730,27 @@ export default function PostEditorForm({
                     Amanhã 12h
                   </button>
                 </div>
+              )}
+              {publishMode === 'schedule' && hasMounted && (
+                isScheduledFuture ? (
+                  <p className="mt-2 p-2 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] text-indigo-950 leading-snug">
+                    Agendada para <strong>{scheduledLabel}</strong> (Brasília). Fica oculta até esse horário e entra no ar sozinha nos portais.
+                  </p>
+                ) : (
+                  <p className="mt-2 p-2 rounded-md bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-snug">
+                    Escolha uma data e hora futura para agendar.
+                  </p>
+                )
+              )}
+              {publishMode === 'now' && (
+                <p className="mt-1.5 text-[10px] text-slate-500 leading-snug">
+                  Se escolher um horário futuro, muda sozinho para Agendar.
+                </p>
+              )}
+              {publishMode === 'draft' && (
+                <p className="mt-1.5 text-[10px] text-amber-800 leading-snug">
+                  Fica salva só na Central, sem aparecer nos portais.
+                </p>
               )}
             </div>
 
@@ -1448,14 +1777,18 @@ export default function PostEditorForm({
                 {selectedCategories.length} marcada(s)
               </span>
             </div>
+            <p className="text-[11px] text-slate-500 leading-snug">
+              Marque <strong>Todas as Notícias</strong> + o tema principal (pode escolher mais de uma).
+            </p>
 
             <div className="max-h-48 overflow-y-auto rounded border border-border bg-slate-50/60 p-2 space-y-1">
               {centralCategories.map((c) => {
                 const checked = selectedCategories.includes(c.slug)
+                const isMaster = c.slug === 'todas-as-noticias'
                 return (
                   <label
                     key={c.id}
-                    className={`flex items-center gap-2 px-2 py-1 rounded text-xs cursor-pointer ${
+                    className={`flex items-center gap-2 px-2 py-1.5 sm:py-1 rounded text-xs cursor-pointer ${
                       checked ? 'bg-primary-light text-primary font-semibold' : 'text-slate-700'
                     }`}
                   >
@@ -1466,6 +1799,11 @@ export default function PostEditorForm({
                       className="rounded border-slate-300 text-primary focus:ring-primary"
                     />
                     <span className="truncate">{c.name}</span>
+                    {isMaster && (
+                      <span className="ml-auto text-[9px] font-semibold uppercase bg-primary/15 text-primary px-1.5 py-0.5 rounded shrink-0">
+                        Geral
+                      </span>
+                    )}
                   </label>
                 )
               })}
@@ -1480,7 +1818,7 @@ export default function PostEditorForm({
                 placeholder="guarulhos, trânsito, obras"
                 value={tagsInput}
                 onChange={(e) => setTagsInput(e.target.value)}
-                className="w-full text-xs px-2.5 py-1.5 rounded-md border border-slate-300 focus:outline-none focus:border-primary"
+                className="w-full text-base sm:text-xs px-2.5 py-1.5 rounded-md border border-slate-300 focus:outline-none focus:border-primary"
               />
             </div>
           </div>
@@ -1520,7 +1858,7 @@ export default function PostEditorForm({
               placeholder="Ou cole a URL da imagem (https://...)"
               value={coverImage}
               onChange={(e) => setCoverImage(e.target.value)}
-              className="w-full text-xs px-2.5 py-1.5 rounded-md border border-slate-300 focus:outline-none focus:border-primary"
+              className="w-full text-base sm:text-xs px-2.5 py-1.5 rounded-md border border-slate-300 focus:outline-none focus:border-primary"
             />
 
             {coverImage ? (
@@ -1545,23 +1883,35 @@ export default function PostEditorForm({
       </div>
 
       {/* Mobile Fixed Bar */}
-      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-border px-3 py-2.5 flex items-center gap-2">
+      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-border px-3 py-2.5 flex items-center gap-2 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
         <button
           type="button"
           disabled={saving}
           onClick={() => savePost({ mode: 'draft', dispatchNow: false })}
-          className="px-3 py-2 rounded-md border border-border bg-slate-50 text-xs font-semibold text-slate-700"
+          className="px-2.5 py-2 rounded-md border border-border bg-slate-50 text-xs font-semibold text-slate-700 disabled:opacity-50"
         >
           Rascunho
         </button>
         <button
           type="button"
           disabled={saving}
+          onClick={() => savePost({ mode: publishMode, dispatchNow: false })}
+          className="px-3 py-2 rounded-md border border-slate-300 bg-white text-xs font-semibold text-ink disabled:opacity-50"
+        >
+          Salvar
+        </button>
+        <button
+          type="button"
+          disabled={saving}
           onClick={() => savePost({ mode: publishMode, dispatchNow: true })}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 bg-primary text-white text-xs font-semibold px-4 py-2 rounded-md"
+          className="flex-1 inline-flex items-center justify-center gap-1.5 bg-primary hover:bg-primary-dark text-white text-xs font-semibold px-3 py-2 rounded-md disabled:opacity-50"
         >
           {saving ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-          <span>Enviar ({selectedCount})</span>
+          <span>
+            {publishMode === 'schedule'
+              ? `Agendar (${selectedCount})`
+              : `Enviar (${selectedCount})`}
+          </span>
         </button>
       </div>
     </div>

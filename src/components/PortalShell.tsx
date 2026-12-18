@@ -174,7 +174,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   const userInitial = (user.name || 'S').trim().charAt(0).toUpperCase()
 
   return (
-    <div className="min-h-screen bg-[#f6f7f9] flex flex-col md:flex-row overflow-x-hidden">
+    <div className="min-h-screen bg-[#f6f7f9] flex flex-col md:flex-row overflow-x-clip">
       {/* Mobile Header */}
       <header className="md:hidden h-14 bg-slate-900 text-white px-4 flex items-center justify-between sticky top-0 z-40 border-b border-slate-800 shrink-0">
         <Link href="/" className="flex items-center gap-2.5">

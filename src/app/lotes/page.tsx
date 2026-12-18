@@ -298,7 +298,15 @@ function LotesContent() {
                               : 'bg-amber-50 text-amber-800 border-amber-200'
                           }`}
                         >
-                          {item.status}
+                          {item.status === 'SUCCESS'
+                            ? 'Enviada'
+                            : item.status === 'FAILED'
+                            ? 'Falhou'
+                            : item.status === 'SKIPPED'
+                            ? 'Ignorada'
+                            : item.status === 'PROCESSING'
+                            ? 'Enviando...'
+                            : 'Na fila'}
                         </span>
                       </div>
                     </div>

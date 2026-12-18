@@ -13,6 +13,7 @@ import {
   Layers,
   Loader2,
   X,
+  Clock,
 } from 'lucide-react'
 import { apiUrl } from '@/lib/base-path'
 import { formatBrDateTime, getPostEditorialStatus } from '@/lib/date'
@@ -48,8 +49,10 @@ interface SiteOption {
 export default function PostsListPage() {
   const router = useRouter()
   const [posts, setPosts] = useState<CentralPostItem[]>([])
+  const [scheduledCount, setScheduledCount] = useState(0)
   const [sites, setSites] = useState<SiteOption[]>([])
   const [loading, setLoading] = useState(true)
+  const [publishingId, setPublishingId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PUBLISHED' | 'SCHEDULED' | 'DRAFT'>('ALL')
   const [siteFilter, setSiteFilter] = useState('')
@@ -76,6 +79,7 @@ export default function PostsListPage() {
       if (postsRes.ok) {
         const pd = await postsRes.json()
         setPosts(pd.posts || [])
+        setScheduledCount(Number(pd.scheduledCount || 0))
       }
       if (sitesRes.ok) {
         const sd = await sitesRes.json()
@@ -104,6 +108,78 @@ export default function PostsListPage() {
       setSelectedIds((prev) => prev.filter((x) => x !== id))
     }
   }
+
+  const handlePublishNow = async (post: CentralPostItem) => {
+    if (!confirm(`Publicar a matéria agendada "${post.title}" imediatamente agora?`)) return
+    setPublishingId(post.id)
+    try {
+      const res = await fetch(apiUrl(`/api/posts/${post.id}`), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publishNow: true }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data.error || 'Erro ao publicar agora.')
+      }
+      await loadData()
+    } catch (err: any) {
+      alert(err?.message || 'Erro ao publicar matéria agora.')
+    } finally {
+      setPublishingId(null)
+    }
+  }
+
+  const renderStatusBadge = (st: 'PUBLISHED' | 'SCHEDULED' | 'DRAFT') => (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${
+        st === 'PUBLISHED'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : st === 'SCHEDULED'
+          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+          : 'bg-amber-50 text-amber-800 border-amber-200'
+      }`}
+    >
+      {st === 'SCHEDULED' && <Clock size={10} />}
+      <span>
+        {st === 'PUBLISHED'
+          ? 'Publicada'
+          : st === 'SCHEDULED'
+          ? 'Agendada'
+          : 'Rascunho'}
+      </span>
+    </span>
+  )
+
+  const renderDispatchBadges = (dispatches: CentralPostItem['dispatches']) =>
+    dispatches.length === 0 ? (
+      <span className="text-slate-400">Não enviada</span>
+    ) : (
+      dispatches.map((d) => (
+        <span
+          key={d.id}
+          title={d.errorMessage || d.state}
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium ${
+            d.state === 'PUBLISHED'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : d.state === 'SCHEDULED'
+              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+              : d.state === 'DRAFT'
+              ? 'bg-amber-50 text-amber-800 border-amber-200'
+              : d.state === 'FAILED'
+              ? 'bg-rose-50 text-rose-700 border-rose-200'
+              : 'bg-slate-100 text-slate-600 border-slate-200'
+          }`}
+        >
+          {d.site.name}
+          {d.remoteUrl && (
+            <a href={d.remoteUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink size={10} />
+            </a>
+          )}
+        </span>
+      ))
+    )
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
@@ -173,22 +249,32 @@ export default function PostsListPage() {
       </div>
 
       {/* Filters */}
-      <div className="bg-white p-3.5 rounded-lg border border-border flex flex-col md:flex-row gap-3 items-center">
-        <div className="relative flex-1 w-full">
+      <div className="bg-white p-3.5 rounded-lg border border-border flex flex-col lg:flex-row lg:flex-wrap gap-2.5 items-stretch lg:items-center">
+        <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
           <input
             type="text"
             placeholder="Buscar por título ou resumo..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-sm rounded-md border border-slate-300 focus:outline-none focus:border-primary"
+            className="w-full pl-9 pr-8 py-1.5 text-base sm:text-sm rounded-md border border-slate-300 focus:outline-none focus:border-primary"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Limpar busca"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
 
         <select
           value={siteFilter}
           onChange={(e) => setSiteFilter(e.target.value)}
-          className="w-full md:w-48 text-xs px-2.5 py-2 rounded-md border border-slate-300 bg-white"
+          className="w-full lg:w-48 text-base sm:text-xs px-2.5 py-2 rounded-md border border-slate-300 bg-white shrink-0"
         >
           <option value="">Todos os destinos</option>
           {sites.map((s) => (
@@ -198,29 +284,36 @@ export default function PostsListPage() {
           ))}
         </select>
 
-        <div className="flex items-center border border-slate-300 rounded-md p-0.5 bg-slate-50 text-xs font-medium w-full md:w-auto">
+        <div className="flex items-center border border-slate-300 rounded-md p-0.5 bg-slate-50 text-xs font-medium w-full lg:w-auto shrink-0 overflow-x-auto">
           {(['ALL', 'PUBLISHED', 'SCHEDULED', 'DRAFT'] as const).map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`flex-1 md:flex-initial px-2.5 py-1 rounded ${
+              className={`flex-1 lg:flex-initial px-2.5 py-1.5 sm:py-1 rounded inline-flex items-center justify-center gap-1 whitespace-nowrap ${
                 statusFilter === st ? 'bg-white text-ink shadow-xs font-semibold' : 'text-slate-500'
               }`}
             >
-              {st === 'ALL'
-                ? 'Todas'
-                : st === 'PUBLISHED'
-                ? 'Publicadas'
-                : st === 'SCHEDULED'
-                ? 'Agendadas'
-                : 'Rascunhos'}
+              <span>
+                {st === 'ALL'
+                  ? 'Todas'
+                  : st === 'PUBLISHED'
+                  ? 'Publicadas'
+                  : st === 'SCHEDULED'
+                  ? 'Agendadas'
+                  : 'Rascunhos'}
+              </span>
+              {st === 'SCHEDULED' && scheduledCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold leading-tight tabular-nums">
+                  {scheduledCount}
+                </span>
+              )}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Table */}
+      {/* Table / Mobile Cards */}
       <div className="bg-white rounded-lg border border-border overflow-hidden">
         {loading ? (
           <div className="p-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
@@ -235,141 +328,203 @@ export default function PostsListPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-border text-slate-500 uppercase text-[10px] tracking-wider">
-                <tr>
-                  <th className="py-2.5 px-3 w-8">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.length === posts.length && posts.length > 0}
-                      onChange={(e) =>
-                        setSelectedIds(e.target.checked ? posts.map((p) => p.id) : [])
-                      }
-                      className="rounded border-slate-300"
-                    />
-                  </th>
-                  <th className="py-2.5 px-3">Matéria</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3">Entrega nos Portais</th>
-                  <th className="py-2.5 px-3">Data</th>
-                  <th className="py-2.5 px-3 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {posts.map((post) => {
-                  const st = getPostEditorialStatus(post)
-                  return (
-                    <tr key={post.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-3">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(post.id)}
-                          onChange={() => toggleSelect(post.id)}
-                          className="rounded border-slate-300"
+          <>
+            {/* Mobile Cards View */}
+            <div className="md:hidden divide-y divide-border">
+              <div className="px-3.5 py-2 bg-slate-50 flex items-center justify-between text-[11px] text-slate-600">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.length === posts.length && posts.length > 0}
+                    onChange={(e) =>
+                      setSelectedIds(e.target.checked ? posts.map((p) => p.id) : [])
+                    }
+                    className="rounded border-slate-300"
+                  />
+                  <span>Selecionar todas ({posts.length})</span>
+                </label>
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds([])}
+                    className="text-primary font-semibold"
+                  >
+                    Limpar ({selectedIds.length})
+                  </button>
+                )}
+              </div>
+
+              {posts.map((post) => {
+                const st = getPostEditorialStatus(post)
+                return (
+                  <div key={post.id} className="p-3.5 space-y-2.5">
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(post.id)}
+                        onChange={() => toggleSelect(post.id)}
+                        className="mt-1 rounded border-slate-300 shrink-0"
+                      />
+                      {post.coverImage && (
+                        <img
+                          src={post.coverImage}
+                          alt=""
+                          className="w-14 h-10 object-cover rounded bg-slate-100 shrink-0"
                         />
-                      </td>
-                      <td className="py-3 px-3 max-w-md">
-                        <div className="flex items-start gap-2.5">
-                          {post.coverImage && (
-                            <img
-                              src={post.coverImage}
-                              alt=""
-                              className="w-11 h-8 object-cover rounded bg-slate-100 shrink-0 hidden sm:block"
-                            />
-                          )}
-                          <div className="min-w-0">
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/posts/${post.id}`}
+                          className="font-semibold text-sm text-ink hover:text-primary line-clamp-2 block leading-snug"
+                        >
+                          {post.title}
+                        </Link>
+                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                          {post.authorName} · {formatBrDateTime(post.publishedAt)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pl-6 text-xs">
+                      {renderStatusBadge(st)}
+                      {renderDispatchBadges(post.dispatches)}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-slate-100">
+                      {st === 'SCHEDULED' && (
+                        <button
+                          type="button"
+                          disabled={publishingId === post.id}
+                          onClick={() => handlePublishNow(post)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold disabled:opacity-50"
+                        >
+                          <Send size={12} />
+                          <span>Publicar agora</span>
+                        </button>
+                      )}
+                      <Link
+                        href={`/posts/${post.id}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-border bg-white text-slate-700 text-xs font-medium"
+                      >
+                        <Edit size={12} /> Editar / Enviar
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(post.id, post.title)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
+                        title="Excluir"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-border text-slate-500 uppercase text-[10px] tracking-wider">
+                  <tr>
+                    <th className="py-2.5 px-3 w-8">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.length === posts.length && posts.length > 0}
+                        onChange={(e) =>
+                          setSelectedIds(e.target.checked ? posts.map((p) => p.id) : [])
+                        }
+                        className="rounded border-slate-300"
+                      />
+                    </th>
+                    <th className="py-2.5 px-3">Matéria</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Entrega nos Portais</th>
+                    <th className="py-2.5 px-3">Data</th>
+                    <th className="py-2.5 px-3 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {posts.map((post) => {
+                    const st = getPostEditorialStatus(post)
+                    return (
+                      <tr key={post.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(post.id)}
+                            onChange={() => toggleSelect(post.id)}
+                            className="rounded border-slate-300"
+                          />
+                        </td>
+                        <td className="py-3 px-3 max-w-sm">
+                          <div className="flex items-start gap-2.5">
+                            {post.coverImage && (
+                              <img
+                                src={post.coverImage}
+                                alt=""
+                                className="w-11 h-8 object-cover rounded bg-slate-100 shrink-0 hidden lg:block"
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <Link
+                                href={`/posts/${post.id}`}
+                                className="font-semibold text-sm text-ink hover:text-primary line-clamp-1"
+                              >
+                                {post.title}
+                              </Link>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {post.authorName}
+                                {post.originType === 'WP_IMPORT' ? ' · Importada WP' : ''}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">{renderStatusBadge(st)}</td>
+                        <td className="py-3 px-3">
+                          <div className="flex flex-wrap gap-1 max-w-xs">
+                            {renderDispatchBadges(post.dispatches)}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap text-slate-500 tabular-nums">
+                          {formatBrDateTime(post.publishedAt)}
+                        </td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            {st === 'SCHEDULED' && (
+                              <button
+                                type="button"
+                                disabled={publishingId === post.id}
+                                onClick={() => handlePublishNow(post)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold disabled:opacity-50"
+                                title="Publicar imediatamente agora"
+                              >
+                                <Send size={11} /> Publicar agora
+                              </button>
+                            )}
                             <Link
                               href={`/posts/${post.id}`}
-                              className="font-semibold text-sm text-ink hover:text-primary line-clamp-1"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-white hover:bg-slate-50 text-slate-700 font-medium"
                             >
-                              {post.title}
+                              <Edit size={12} /> Editar / Enviar
                             </Link>
-                            <p className="text-[11px] text-slate-500 truncate">
-                              {post.authorName}
-                              {post.originType === 'WP_IMPORT' ? ' · Importada WP' : ''}
-                            </p>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(post.id, post.title)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
+                              title="Excluir"
+                            >
+                              <Trash2 size={14} />
+                            </button>
                           </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
-                            st === 'PUBLISHED'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : st === 'SCHEDULED'
-                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
-                          }`}
-                        >
-                          {st === 'PUBLISHED'
-                            ? 'Publicada'
-                            : st === 'SCHEDULED'
-                            ? 'Agendada'
-                            : 'Rascunho'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="flex flex-wrap gap-1 max-w-xs">
-                          {post.dispatches.length === 0 ? (
-                            <span className="text-slate-400">Não enviada</span>
-                          ) : (
-                            post.dispatches.map((d) => (
-                              <span
-                                key={d.id}
-                                title={d.errorMessage || d.state}
-                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-medium ${
-                                  d.state === 'PUBLISHED'
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : d.state === 'DRAFT'
-                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                    : d.state === 'FAILED'
-                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                                }`}
-                              >
-                                {d.site.name}
-                                {d.remoteUrl && (
-                                  <a
-                                    href={d.remoteUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                  >
-                                    <ExternalLink size={10} />
-                                  </a>
-                                )}
-                              </span>
-                            ))
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap text-slate-500 tabular-nums">
-                        {formatBrDateTime(post.publishedAt)}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <Link
-                            href={`/posts/${post.id}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-white hover:bg-slate-50 text-slate-700 font-medium"
-                          >
-                            <Edit size={12} /> Editar / Enviar
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(post.id, post.title)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
-                            title="Excluir"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

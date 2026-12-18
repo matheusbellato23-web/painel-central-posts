@@ -351,6 +351,8 @@ export default function DashboardPage() {
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-medium ${
                               d.state === 'PUBLISHED'
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : d.state === 'SCHEDULED'
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
                                 : d.state === 'DRAFT'
                                 ? 'bg-amber-50 text-amber-800 border-amber-200'
                                 : d.state === 'FAILED'

@@ -13,6 +13,7 @@ export async function GET(request: Request) {
   const search = (searchParams.get('search') || '').trim()
   const status = (searchParams.get('status') || 'ALL').toUpperCase()
   const siteId = (searchParams.get('siteId') || '').trim()
+  const now = new Date()
 
   const where: any = {}
   if (search) {
@@ -21,29 +22,43 @@ export async function GET(request: Request) {
       { excerpt: { contains: search } },
     ]
   }
-  if (status === 'DRAFT' || status === 'PUBLISHED' || status === 'SCHEDULED') {
-    where.status = status
+  if (status === 'DRAFT') {
+    where.status = 'DRAFT'
+  } else if (status === 'PUBLISHED') {
+    where.status = { in: ['PUBLISHED', 'SCHEDULED'] }
+    where.publishedAt = { lte: now }
+  } else if (status === 'SCHEDULED') {
+    where.status = { in: ['PUBLISHED', 'SCHEDULED'] }
+    where.publishedAt = { gt: now }
   }
   if (siteId) {
     where.dispatches = { some: { siteId } }
   }
 
-  const posts = await prisma.centralPost.findMany({
-    where,
-    orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-    include: {
-      dispatches: {
-        include: {
-          site: {
-            select: { id: true, name: true, slug: true, kind: true, baseUrl: true },
+  const [posts, scheduledCount] = await Promise.all([
+    prisma.centralPost.findMany({
+      where,
+      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+      include: {
+        dispatches: {
+          include: {
+            site: {
+              select: { id: true, name: true, slug: true, kind: true, baseUrl: true },
+            },
           },
+          orderBy: { createdAt: 'asc' },
         },
-        orderBy: { createdAt: 'asc' },
       },
-    },
-  })
+    }),
+    prisma.centralPost.count({
+      where: {
+        status: { in: ['PUBLISHED', 'SCHEDULED'] },
+        publishedAt: { gt: now },
+      },
+    }),
+  ])
 
-  return NextResponse.json({ posts })
+  return NextResponse.json({ posts, scheduledCount })
 }
 
 export async function POST(request: Request) {

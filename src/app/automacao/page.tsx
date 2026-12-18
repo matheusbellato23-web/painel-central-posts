@@ -284,7 +284,12 @@ export default function AutomacaoPage() {
         </div>
       ) : tab === 'rules' ? (
         <div className="space-y-3">
-          {rules.map((rule) => (
+          {rules.length === 0 ? (
+            <div className="bg-white rounded-lg border border-border p-8 text-center text-xs text-slate-500">
+              Nenhuma regra de Auto-Sync cadastrada ainda. Clique em <strong>Nova Regra Auto-Sync</strong> para começar.
+            </div>
+          ) : (
+            rules.map((rule) => (
             <div
               key={rule.id}
               className="bg-white rounded-lg border border-border p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -368,7 +373,8 @@ export default function AutomacaoPage() {
                 </button>
               </div>
             </div>
-          ))}
+          ))
+          )}
         </div>
       ) : tab === 'history' ? (
         <div className="bg-white rounded-lg border border-border divide-y divide-border">
@@ -385,8 +391,13 @@ export default function AutomacaoPage() {
                 <div className="min-w-0">
                   <p className="font-semibold text-ink truncate">{item.sourceTitle}</p>
                   <p className="text-[11px] text-slate-500">
-                    {item.sourceSiteName} → {item.targetSiteName} · Modo: {item.mode} ·{' '}
-                    {formatBrDateTime(item.updatedAt)}
+                    {item.sourceSiteName} → {item.targetSiteName} · Modo:{' '}
+                    {item.mode === 'AUTO'
+                      ? 'Auto-Sync'
+                      : item.mode === 'BATCH'
+                      ? 'Lote'
+                      : 'Manual'}{' '}
+                    · {formatBrDateTime(item.updatedAt)}
                   </p>
                   {item.errorMessage && (
                     <p className="text-[11px] text-rose-700 mt-0.5">{item.errorMessage}</p>
@@ -410,7 +421,7 @@ export default function AutomacaoPage() {
                         : 'bg-rose-50 text-rose-700 border-rose-200'
                     }`}
                   >
-                    {item.status}
+                    {item.status === 'SYNCED' ? 'Replicada' : 'Falhou'}
                   </span>
                 </div>
               </div>
@@ -419,19 +430,33 @@ export default function AutomacaoPage() {
         </div>
       ) : (
         <div className="bg-white rounded-lg border border-border divide-y divide-border">
-          {logs.map((l) => (
-            <div key={l.id} className="p-3 flex items-start justify-between gap-3 text-xs">
-              <div>
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 mr-2">
-                  {l.type}
-                </span>
-                <span className="text-ink">{l.message}</span>
-              </div>
-              <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
-                {formatBrDateTime(l.createdAt)}
-              </span>
+          {logs.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              Nenhum evento registrado ainda.
             </div>
-          ))}
+          ) : (
+            logs.map((l) => (
+              <div key={l.id} className="p-3 flex items-start justify-between gap-3 text-xs">
+                <div>
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 mr-2">
+                    {l.type === 'DISPATCH'
+                      ? 'Envio'
+                      : l.type === 'AUTO_SYNC'
+                      ? 'Auto-Sync'
+                      : l.type === 'BATCH'
+                      ? 'Lote'
+                      : l.type === 'SITE'
+                      ? 'Portal'
+                      : 'Sistema'}
+                  </span>
+                  <span className="text-ink">{l.message}</span>
+                </div>
+                <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                  {formatBrDateTime(l.createdAt)}
+                </span>
+              </div>
+            ))
+          )}
         </div>
       )}
 
