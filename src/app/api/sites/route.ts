@@ -88,7 +88,9 @@ export async function POST(request: Request) {
         defaultDateMode: body.defaultDateMode === 'original' ? 'original' : 'now',
         rehostImages: body.rehostImages !== false,
         syncTags: body.syncTags !== false,
-        fallbackCategoryId: String(body.fallbackCategoryId || '').trim(),
+        fallbackCategoryId: String(body.fallbackCategoryId || '').includes('@')
+          ? ''
+          : String(body.fallbackCategoryId || '').trim(),
         alwaysIncludeFallback: body.alwaysIncludeFallback !== false,
         categoryMappingJson: JSON.stringify(body.categoryMapping || {}),
       },

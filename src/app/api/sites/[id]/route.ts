@@ -64,7 +64,8 @@ export async function PUT(
     if (typeof body.rehostImages === 'boolean') data.rehostImages = body.rehostImages
     if (typeof body.syncTags === 'boolean') data.syncTags = body.syncTags
     if (body.fallbackCategoryId !== undefined) {
-      data.fallbackCategoryId = String(body.fallbackCategoryId || '').trim()
+      const fb = String(body.fallbackCategoryId || '').trim()
+      data.fallbackCategoryId = fb.includes('@') ? '' : fb
     }
     if (typeof body.alwaysIncludeFallback === 'boolean') {
       data.alwaysIncludeFallback = body.alwaysIncludeFallback

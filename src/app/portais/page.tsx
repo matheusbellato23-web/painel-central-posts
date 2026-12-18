@@ -625,6 +625,7 @@ export default function PortaisPage() {
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveSite}
+            autoComplete="off"
             className="bg-white rounded-lg border border-border w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-border pb-2.5">
@@ -714,6 +715,8 @@ export default function PortaisPage() {
                     </label>
                     <input
                       type="text"
+                      name="portal_wp_user"
+                      autoComplete="off"
                       value={formWpUser}
                       onChange={(e) => setFormWpUser(e.target.value)}
                       placeholder={formKind === 'WEBCO_ADMIN' ? 'shirlei@lavrasnoticias.com' : 'admin'}
@@ -727,6 +730,8 @@ export default function PortaisPage() {
                     </label>
                     <input
                       type="password"
+                      name="portal_wp_app_pass"
+                      autoComplete="new-password"
                       value={formWpPass}
                       onChange={(e) => setFormWpPass(e.target.value)}
                       placeholder={formKind === 'WEBCO_ADMIN' ? '••••••••' : 'xxxx xxxx xxxx xxxx'}
@@ -833,6 +838,8 @@ export default function PortaisPage() {
                 </label>
                 <input
                   type="text"
+                  name="portal_fallback_category"
+                  autoComplete="off"
                   value={formFallbackCat}
                   onChange={(e) => setFormFallbackCat(e.target.value)}
                   placeholder="1 ou todas-as-noticias"
