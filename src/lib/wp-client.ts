@@ -761,11 +761,28 @@ export async function uploadBufferToTargetWp(params: {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 45000)
 
-  try {
-    const uploadRes = await fetch(`${cleanTarget}/wp-json/wp/v2/media`, {
+  const sendMultipart = () => {
+    const fd = new FormData()
+    const blob = new Blob([new Uint8Array(params.buffer)], {
+      type: params.contentType || 'application/octet-stream',
+    })
+    fd.append('file', blob, safeName)
+    return fetch(`${cleanTarget}/wp-json/wp/v2/media`, {
       method: 'POST',
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; CentralPostsHub/1.0)',
+        ...DEFAULT_HEADERS,
+        Authorization: params.authHeader,
+      },
+      body: fd,
+      signal: controller.signal,
+    })
+  }
+
+  const sendRawBinary = () =>
+    fetch(`${cleanTarget}/wp-json/wp/v2/media`, {
+      method: 'POST',
+      headers: {
+        ...DEFAULT_HEADERS,
         Authorization: params.authHeader,
         'Content-Disposition': `attachment; filename="${safeName}"`,
         'Content-Type': params.contentType,
@@ -773,6 +790,13 @@ export async function uploadBufferToTargetWp(params: {
       body: new Uint8Array(params.buffer),
       signal: controller.signal,
     })
+
+  try {
+    // Multipart avoids Apache/ModSecurity HTTP 406 blocks on raw binary WebP/image bodies
+    let uploadRes = await sendMultipart()
+    if (!uploadRes.ok && (uploadRes.status === 400 || uploadRes.status === 415)) {
+      uploadRes = await sendRawBinary()
+    }
 
     const text = await uploadRes.text()
     let data: any = null
