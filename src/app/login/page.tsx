@@ -49,12 +49,29 @@ export default function LoginPage() {
   const [showHelp, setShowHelp] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [sessionNotice, setSessionNotice] = useState('')
+  const [nextPath, setNextPath] = useState('/')
 
   useEffect(() => {
     let active = true
+    let resolvedNext = '/'
+    try {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('motivo') === 'sessao') {
+        setSessionNotice(
+          'Sua sessão expirou ou o painel foi atualizado. Entre novamente com seu login e senha para continuar.'
+        )
+      }
+      const next = params.get('next') || ''
+      if (next.startsWith('/') && !next.startsWith('//') && next !== '/login') {
+        resolvedNext = next
+        setNextPath(next)
+      }
+    } catch {}
+
     fetch(apiUrl('/api/auth/me'), { cache: 'no-store' })
       .then((res) => {
-        if (active && res.ok) router.replace('/')
+        if (active && res.ok) router.replace(resolvedNext)
       })
       .catch(() => {})
 
@@ -109,7 +126,7 @@ export default function LoginPage() {
         setLoading(false)
         return
       }
-      router.replace('/')
+      router.replace(nextPath || '/')
       router.refresh()
     } catch {
       setError('Não foi possível conectar ao servidor. Tente novamente.')
@@ -212,6 +229,16 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {sessionNotice && !error && (
+              <div
+                role="status"
+                className="p-3 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2"
+              >
+                <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-0.5" />
+                <span>{sessionNotice}</span>
+              </div>
+            )}
+
             {error && (
               <div
                 role="alert"

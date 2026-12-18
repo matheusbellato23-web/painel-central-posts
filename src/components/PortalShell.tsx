@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { apiUrl } from '@/lib/base-path'
 import OnboardingTour, { dispatchStartOnboardingTour } from '@/components/OnboardingTour'
 import {
@@ -69,6 +69,8 @@ export default function PortalShell({ children }: { children: React.ReactNode })
   } | null>(null)
 
   const isLoginPage = pathname === '/login'
+  const pathnameRef = useRef(pathname)
+  pathnameRef.current = pathname
 
   useEffect(() => {
     try {
@@ -84,9 +86,48 @@ export default function PortalShell({ children }: { children: React.ReactNode })
     }
 
     let active = true
+    let redirectingToLogin = false
+    let lastCheckAt = 0
+
+    const goToLoginExpired = () => {
+      if (!active || redirectingToLogin) return
+      redirectingToLogin = true
+      setCheckingAuth(false)
+      const currentPath = pathnameRef.current
+      const nextParam =
+        currentPath && currentPath !== '/login' && currentPath.startsWith('/')
+          ? `&next=${encodeURIComponent(currentPath)}`
+          : ''
+      router.replace(`/login?motivo=sessao${nextParam}`)
+    }
+
+    const origFetch = window.fetch.bind(window)
+    const apiPrefix = apiUrl('/api/')
+    const loginApiUrl = apiUrl('/api/auth/login')
+
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await origFetch(input, init)
+      if (res.status === 401) {
+        const reqUrl =
+          typeof input === 'string'
+            ? input
+            : input instanceof Request
+            ? input.url
+            : String(input)
+        const isSameOriginApi =
+          reqUrl.startsWith(apiPrefix) ||
+          reqUrl.startsWith(`${window.location.origin}${apiPrefix}`)
+        if (isSameOriginApi && !reqUrl.includes(loginApiUrl)) {
+          goToLoginExpired()
+        }
+      }
+      return res
+    }
+
     const loadSession = async () => {
       try {
-        const res = await fetch(apiUrl('/api/auth/me'), { cache: 'no-store' })
+        lastCheckAt = Date.now()
+        const res = await origFetch(apiUrl('/api/auth/me'), { cache: 'no-store' })
         if (res.status === 401) {
           if (active) {
             setCheckingAuth(false)
@@ -99,7 +140,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
           if (active) setUser(data.user)
         }
 
-        const dashRes = await fetch(apiUrl('/api/dashboard'), { cache: 'no-store' })
+        const dashRes = await origFetch(apiUrl('/api/dashboard'), { cache: 'no-store' })
         if (dashRes.ok) {
           const d = await dashRes.json()
           if (active && d.stats) {
@@ -116,6 +157,18 @@ export default function PortalShell({ children }: { children: React.ReactNode })
       }
     }
 
+    const verifyOnReturn = () => {
+      if (document.visibilityState === 'hidden') return
+      const now = Date.now()
+      if (now - lastCheckAt < 20_000) return
+      lastCheckAt = now
+      origFetch(apiUrl('/api/auth/me'), { cache: 'no-store' })
+        .then((res) => {
+          if (res.status === 401) goToLoginExpired()
+        })
+        .catch(() => {})
+    }
+
     loadSession()
     const onRefresh = () => loadSession()
     const onTourDismissed = () => {
@@ -123,10 +176,15 @@ export default function PortalShell({ children }: { children: React.ReactNode })
     }
     window.addEventListener('central-shell-refresh', onRefresh)
     window.addEventListener('central-tour-dismissed', onTourDismissed)
+    window.addEventListener('focus', verifyOnReturn)
+    document.addEventListener('visibilitychange', verifyOnReturn)
     return () => {
       active = false
+      window.fetch = origFetch
       window.removeEventListener('central-shell-refresh', onRefresh)
       window.removeEventListener('central-tour-dismissed', onTourDismissed)
+      window.removeEventListener('focus', verifyOnReturn)
+      document.removeEventListener('visibilitychange', verifyOnReturn)
     }
   }, [isLoginPage, router])
 

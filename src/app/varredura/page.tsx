@@ -166,6 +166,9 @@ export default function VarreduraPage() {
           cache: 'no-store',
         })
         const data = await res.json()
+        if (res.status === 401) {
+          throw new Error('Sua sessão expirou ou o painel foi atualizado. Redirecionando para o login...')
+        }
         if (!res.ok) throw new Error(data.error || 'Falha na varredura.')
         setPosts(data.posts || [])
         setTotal(data.total || 0)
@@ -197,6 +200,9 @@ export default function VarreduraPage() {
         }),
       })
       const data = await res.json()
+      if (res.status === 401) {
+        throw new Error('Sua sessão expirou ou o painel foi atualizado. Redirecionando para o login...')
+      }
       if (!res.ok) throw new Error(data.error || 'Erro ao importar.')
       router.push(`/posts/${data.centralPostId}`)
     } catch (err: any) {
@@ -543,31 +549,46 @@ export default function VarreduraPage() {
         <div className="px-4 py-2 bg-sky-50/80 border-b border-sky-100 text-[11px] text-sky-900">
           A varredura lê automaticamente as matérias já <strong>publicadas</strong> no WordPress de origem. Rascunhos e revisões pendentes do site original não entram nesta lista.
         </div>
-        <div className="px-4 py-2.5 border-b border-border bg-slate-50 flex items-center justify-between text-xs text-slate-600">
+        <div className="px-4 py-2.5 border-b border-border bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <span className="tabular-nums">
             {statusFilter === 'all'
               ? `${total} matéria(s) publicada(s) na origem`
               : `${posts.length} nesta página (${total} publicada(s) na origem)`}{' '}
             · Página {page} de {Math.max(1, totalPages)}
           </span>
-          <button
-            type="button"
-            onClick={() => {
-              const allVisibleSelected = posts.every((p) => selectedMap[p.id])
-              if (allVisibleSelected) {
-                const next = { ...selectedMap }
-                for (const p of posts) delete next[p.id]
-                setSelectedMap(next)
-              } else {
-                const next = { ...selectedMap }
-                for (const p of posts) next[p.id] = { id: p.id, title: p.title, date: p.date }
-                setSelectedMap(next)
-              }
-            }}
-            className="text-primary font-semibold hover:underline"
-          >
-            Marcar/desmarcar página
-          </button>
+          <div className="flex items-center gap-3">
+            {selectedItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBatchItems(selectedItems)
+                  setBatchModalOpen(true)
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-primary text-white text-[11px] font-semibold"
+              >
+                <Layers size={12} />
+                <span>Replicar Selecionadas ({selectedItems.length})</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const allVisibleSelected = posts.every((p) => selectedMap[p.id])
+                if (allVisibleSelected) {
+                  const next = { ...selectedMap }
+                  for (const p of posts) delete next[p.id]
+                  setSelectedMap(next)
+                } else {
+                  const next = { ...selectedMap }
+                  for (const p of posts) next[p.id] = { id: p.id, title: p.title, date: p.date }
+                  setSelectedMap(next)
+                }
+              }}
+              className="text-primary font-semibold hover:underline"
+            >
+              Marcar/desmarcar página
+            </button>
+          </div>
         </div>
 
         {loading ? (
