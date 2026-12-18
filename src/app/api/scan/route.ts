@@ -2,11 +2,10 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getCurrentAdmin } from '@/lib/auth'
 import {
-  buildWpAuthHeader,
   fetchSourcePostsPage,
-  fetchTargetPostsIndex,
   findMatchInTargetIndex,
 } from '@/lib/wp-client'
+import { fetchTargetIndexForSite } from '@/lib/dispatcher'
 
 export async function GET(request: Request) {
   const admin = await getCurrentAdmin()
@@ -52,14 +51,6 @@ export async function GET(request: Request) {
 
     const categoryId = categoryParam && categoryParam !== 'all' ? Number(categoryParam) : null
 
-    const targetAuthHeader =
-      targetSite &&
-      targetSite.kind === 'WORDPRESS' &&
-      targetSite.wpUsername &&
-      targetSite.wpAppPassword
-        ? buildWpAuthHeader(targetSite.wpUsername, targetSite.wpAppPassword)
-        : undefined
-
     const [scanResult, targetIndex] = await Promise.all([
       fetchSourcePostsPage({
         sourceUrl: sourceSite.baseUrl,
@@ -71,12 +62,11 @@ export async function GET(request: Request) {
         page,
         perPage,
       }),
-      targetSite && targetSite.kind === 'WORDPRESS'
-        ? fetchTargetPostsIndex(targetSite.baseUrl, {
+      targetSite
+        ? fetchTargetIndexForSite(targetSite, {
             after,
-            authHeader: targetAuthHeader,
             forceRefresh: refresh,
-          }).catch(() => [])
+          })
         : Promise.resolve([]),
     ])
 
@@ -134,7 +124,7 @@ export async function GET(request: Request) {
             ...post,
             centralPostId: centralRef?.id || null,
             syncState: 'EXISTS_TARGET' as const,
-            remotePostId: String(match.id),
+            remotePostId: match.remoteId || String(match.id),
             remoteUrl: match.link,
             targetStatus: match.status,
             syncedAt: match.date,

@@ -1,10 +1,13 @@
 import { prisma } from '@/lib/prisma'
-import { replicateExternalPostToTargets, safeJsonParse } from '@/lib/dispatcher'
 import {
-  buildWpAuthHeader,
+  fetchTargetIndexForSite,
+  replicateExternalPostToTargets,
+  safeJsonParse,
+} from '@/lib/dispatcher'
+import {
   fetchSourcePostsPage,
-  fetchTargetPostsIndex,
   findMatchInTargetIndex,
+  type WpTargetPostIndexItem,
 } from '@/lib/wp-client'
 
 const globalAutoSync = globalThis as unknown as {
@@ -137,20 +140,17 @@ export async function runAutoSyncRule(
     existingRows.map((r) => `${r.sourcePostId}:${r.targetSiteId}`)
   )
 
-  const wpTargetIndexes = new Map<string, Awaited<ReturnType<typeof fetchTargetPostsIndex>>>()
+  const wpTargetIndexes = new Map<string, WpTargetPostIndexItem[]>()
   for (const t of targetSites) {
-    if (t.kind === 'WORDPRESS' && t.wpUsername && t.wpAppPassword) {
-      try {
-        const idx = await fetchTargetPostsIndex(t.baseUrl, {
-          authHeader: buildWpAuthHeader(t.wpUsername, t.wpAppPassword),
-          after: new Date(
-            Date.now() - Math.max(lookbackHours + 72, 168) * 60 * 60 * 1000
-          ).toISOString(),
-          forceRefresh: true,
-        })
+    if ((t.kind === 'WORDPRESS' || t.kind === 'WEBCO_ADMIN') && t.wpUsername && t.wpAppPassword) {
+      const idx = await fetchTargetIndexForSite(t, {
+        after: new Date(
+          Date.now() - Math.max(lookbackHours + 72, 168) * 60 * 60 * 1000
+        ).toISOString(),
+        forceRefresh: true,
+      })
+      if (idx.length > 0) {
         wpTargetIndexes.set(t.id, idx)
-      } catch {
-        // Continue with DB dedupe if index fetch fails
       }
     }
   }

@@ -53,6 +53,7 @@ export interface WpSourcePostFull extends WpSourcePostSummary {
 
 export interface WpTargetPostIndexItem {
   id: number
+  remoteId?: string
   date: string
   slug: string
   link: string
@@ -630,6 +631,15 @@ export async function testWpConnection(
     const canPublish = Boolean(caps.publish_posts || caps.edit_posts || caps.administrator)
     const canUpload = Boolean(caps.upload_files || caps.administrator)
 
+    if (!canPublish) {
+      return {
+        ok: false,
+        siteInfo,
+        authenticated: true,
+        error: `Conectado como "${decodeHtmlEntities(data.name || username)}", mas este usuário não tem permissão no WordPress para criar/publicar posts (mude o perfil dele para Autor, Editor ou Administrador).`,
+      }
+    }
+
     return {
       ok: true,
       siteInfo,
@@ -918,11 +928,27 @@ export async function upsertTargetWpPost(params: {
         err?.status === 403 ||
         err?.code === 'rest_cannot_edit_others' ||
         /author|outros/i.test(String(err?.message || '')))
-    if (!isAuthorPermErr) throw err
-
-    delete payload.author
-    authorAssigned = false
-    ;({ data } = await sendPost(payload))
+    if (isAuthorPermErr) {
+      try {
+        delete payload.author
+        authorAssigned = false
+        ;({ data } = await sendPost(payload))
+      } catch (retryErr: any) {
+        if (retryErr?.code === 'rest_cannot_create' || retryErr?.status === 401) {
+          throw new Error(
+            'Credenciais rejeitadas ou usuário sem permissão para criar posts (401). Em Portais Conectados, use uma Senha de Aplicativo válida e usuário com perfil Autor, Editor ou Administrador.'
+          )
+        }
+        throw retryErr
+      }
+    } else {
+      if (err?.code === 'rest_cannot_create' || err?.status === 401) {
+        throw new Error(
+          'Credenciais rejeitadas ou usuário sem permissão para criar posts (401). Em Portais Conectados, use uma Senha de Aplicativo válida e usuário com perfil Autor, Editor ou Administrador.'
+        )
+      }
+      throw err
+    }
   }
 
   invalidateTargetIndexCache(cleanTarget)

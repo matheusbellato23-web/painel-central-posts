@@ -9,6 +9,7 @@ import {
   applyWpAuthorBylineHtml,
   buildWpAuthHeader,
   fetchSourcePostFull,
+  fetchTargetPostsIndex,
   fetchWpCategories,
   resolveTargetTagIds,
   resolveWpAuthorTarget,
@@ -16,10 +17,12 @@ import {
   uploadRemoteImageToTargetWp,
   upsertTargetWpPost,
   type WpAuthorDisplayMode,
+  type WpTargetPostIndexItem,
 } from '@/lib/wp-client'
 import { dispatchToInternalSite } from '@/lib/internal-client'
 import {
   fetchWebcoAdminCategories,
+  fetchWebcoAdminPostsIndex,
   loginWebcoAdmin,
   uploadBufferToWebcoAdmin,
   upsertWebcoAdminPost,
@@ -29,6 +32,39 @@ export interface CachedSiteCategory {
   id: string
   name: string
   slug: string
+}
+
+/**
+ * Loads an index of existing posts on a target site (WordPress or Webco Admin) for duplicate checks.
+ */
+export async function fetchTargetIndexForSite(
+  site: {
+    baseUrl: string
+    kind: string
+    wpUsername: string
+    wpAppPassword: string
+  },
+  options: { after?: string; forceRefresh?: boolean } = {}
+): Promise<WpTargetPostIndexItem[]> {
+  if (site.kind === 'WORDPRESS') {
+    const authHeader =
+      site.wpUsername.trim() && site.wpAppPassword.trim()
+        ? buildWpAuthHeader(site.wpUsername, site.wpAppPassword)
+        : undefined
+    return fetchTargetPostsIndex(site.baseUrl, {
+      after: options.after,
+      authHeader,
+      forceRefresh: options.forceRefresh,
+    }).catch(() => [])
+  }
+
+  if (site.kind === 'WEBCO_ADMIN' && site.wpUsername.trim() && site.wpAppPassword.trim()) {
+    return fetchWebcoAdminPostsIndex(site.baseUrl, site.wpUsername, site.wpAppPassword, {
+      forceRefresh: options.forceRefresh,
+    }).catch(() => [])
+  }
+
+  return []
 }
 
 export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {

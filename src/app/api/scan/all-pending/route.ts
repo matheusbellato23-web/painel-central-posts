@@ -2,11 +2,10 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getCurrentAdmin } from '@/lib/auth'
 import {
-  buildWpAuthHeader,
   fetchSourcePostsPage,
-  fetchTargetPostsIndex,
   findMatchInTargetIndex,
 } from '@/lib/wp-client'
+import { fetchTargetIndexForSite } from '@/lib/dispatcher'
 
 export async function GET(request: Request) {
   const admin = await getCurrentAdmin()
@@ -40,22 +39,12 @@ export async function GET(request: Request) {
 
     const categoryId = categoryParam && categoryParam !== 'all' ? Number(categoryParam) : null
 
-    const targetAuthHeader =
-      targetSite &&
-      targetSite.kind === 'WORDPRESS' &&
-      targetSite.wpUsername &&
-      targetSite.wpAppPassword
-        ? buildWpAuthHeader(targetSite.wpUsername, targetSite.wpAppPassword)
-        : undefined
-
-    const targetIndex =
-      targetSite && targetSite.kind === 'WORDPRESS'
-        ? await fetchTargetPostsIndex(targetSite.baseUrl, {
-            after,
-            authHeader: targetAuthHeader,
-            forceRefresh: true,
-          }).catch(() => [])
-        : []
+    const targetIndex = targetSite
+      ? await fetchTargetIndexForSite(targetSite, {
+          after,
+          forceRefresh: true,
+        })
+      : []
 
     const syncedSet = new Set(
       targetSite

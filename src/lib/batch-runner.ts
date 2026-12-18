@@ -2,14 +2,14 @@ import { prisma } from '@/lib/prisma'
 import { fromBrazilDateTimeLocal, toWpBrazilDateTime } from '@/lib/date'
 import {
   dispatchCentralPostToSite,
+  fetchTargetIndexForSite,
   replicateExternalPostToTargets,
   safeJsonParse,
 } from '@/lib/dispatcher'
 import {
-  buildWpAuthHeader,
   fetchSourcePostFull,
-  fetchTargetPostsIndex,
   findMatchInTargetIndex,
+  type WpTargetPostIndexItem,
 } from '@/lib/wp-client'
 
 const globalRunner = globalThis as unknown as {
@@ -62,8 +62,8 @@ async function runBatchWorker(batchId: string) {
     ? await prisma.site.findUnique({ where: { id: batch.sourceSiteId } })
     : null
 
-  // Cache target WP indexes per siteId so batch checks duplicates fast
-  const wpIndexCache = new Map<string, Awaited<ReturnType<typeof fetchTargetPostsIndex>>>()
+  // Cache target WP/Webco Admin indexes per siteId so batch checks duplicates fast
+  const wpIndexCache = new Map<string, WpTargetPostIndexItem[]>()
 
   let successOffsetIndex = 0
 
@@ -150,12 +150,14 @@ async function runBatchWorker(batchId: string) {
 
         const wpPreview = await fetchSourcePostFull(sourceSite.baseUrl, item.sourcePostId)
 
-        if (targetSite.kind === 'WORDPRESS' && targetSite.wpUsername && targetSite.wpAppPassword) {
+        if (
+          (targetSite.kind === 'WORDPRESS' || targetSite.kind === 'WEBCO_ADMIN') &&
+          targetSite.wpUsername &&
+          targetSite.wpAppPassword
+        ) {
           let targetIndex = wpIndexCache.get(targetSite.id)
           if (!targetIndex) {
-            const auth = buildWpAuthHeader(targetSite.wpUsername, targetSite.wpAppPassword)
-            targetIndex = await fetchTargetPostsIndex(targetSite.baseUrl, {
-              authHeader: auth,
+            targetIndex = await fetchTargetIndexForSite(targetSite, {
               forceRefresh: true,
             })
             wpIndexCache.set(targetSite.id, targetIndex)
@@ -171,9 +173,9 @@ async function runBatchWorker(batchId: string) {
                 sourceTitle: wpPreview.title,
                 sourceDate: wpPreview.date,
                 status: 'SKIPPED',
-                remotePostId: String(match.id),
+                remotePostId: match.remoteId || String(match.id),
                 remoteUrl: match.link,
-                errorMessage: 'Matéria já encontrada no WordPress destino.',
+                errorMessage: `Matéria já encontrada em ${targetSite.name}.`,
                 processedAt: new Date(),
               },
             })

@@ -1,10 +1,35 @@
 import { normalizeBaseUrl } from '@/lib/url-utils'
 import { toBrazilDateTimeLocal } from '@/lib/date'
+import { normalizeTitleForMatch } from '@/lib/formatArticleHtml'
+import type { WpTargetPostIndexItem } from '@/lib/wp-client'
 
 export interface WebcoAdminCategory {
   id: string
   name: string
   slug: string
+}
+
+const globalWebcoIndexCache = globalThis as unknown as {
+  __centralWebcoTargetCache?: Map<string, { fetchedAt: number; items: WpTargetPostIndexItem[] }>
+}
+
+function getWebcoCacheMap() {
+  if (!globalWebcoIndexCache.__centralWebcoTargetCache) {
+    globalWebcoIndexCache.__centralWebcoTargetCache = new Map()
+  }
+  return globalWebcoIndexCache.__centralWebcoTargetCache
+}
+
+export function invalidateWebcoIndexCache(baseUrl?: string) {
+  const map = getWebcoCacheMap()
+  if (!baseUrl) {
+    map.clear()
+    return
+  }
+  const clean = normalizeBaseUrl(baseUrl)
+  for (const key of Array.from(map.keys())) {
+    if (key.startsWith(`${clean}|`)) map.delete(key)
+  }
 }
 
 function extractCookieHeader(headers: Headers): string {
@@ -240,12 +265,69 @@ export async function upsertWebcoAdminPost(params: {
       )
     }
 
+    invalidateWebcoIndexCache(clean)
+
     const post = data.post
     return {
       remotePostId: String(post.id),
       remoteSlug: String(post.slug || params.slug),
       remoteUrl: `${clean}/noticia/${post.slug || params.slug}`,
     }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function fetchWebcoAdminPostsIndex(
+  baseUrl: string,
+  email: string,
+  password: string,
+  options: { forceRefresh?: boolean } = {}
+): Promise<WpTargetPostIndexItem[]> {
+  const clean = normalizeBaseUrl(baseUrl)
+  if (!clean || !email.trim() || !password.trim()) return []
+
+  const cacheKey = `${clean}|${email.trim().toLowerCase()}`
+  const cacheMap = getWebcoCacheMap()
+  const cached = cacheMap.get(cacheKey)
+  if (!options.forceRefresh && cached && Date.now() - cached.fetchedAt < 90_000) {
+    return cached.items
+  }
+
+  const cookieHeader = await loginWebcoAdmin(clean, email, password)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 20000)
+
+  try {
+    const res = await fetch(`${clean}/api/admin/posts`, {
+      headers: {
+        Cookie: cookieHeader,
+        Accept: 'application/json',
+      },
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    if (!res.ok) return []
+    const data = await res.json().catch(() => [])
+    if (!Array.isArray(data)) return []
+
+    const items: WpTargetPostIndexItem[] = data.map((p: any) => {
+      const title = String(p.title || '')
+      const slug = String(p.slug || '')
+      return {
+        id: Number(p.id) || 0,
+        remoteId: String(p.id || ''),
+        date: String(p.publishedAt || p.createdAt || ''),
+        slug,
+        link: `${clean}/noticia/${slug}`,
+        title,
+        normalizedTitle: normalizeTitleForMatch(title),
+        status: p.published ? 'publish' : 'draft',
+      }
+    })
+
+    cacheMap.set(cacheKey, { fetchedAt: Date.now(), items })
+    return items
   } finally {
     clearTimeout(timer)
   }
