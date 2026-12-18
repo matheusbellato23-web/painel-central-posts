@@ -206,8 +206,41 @@ export default function PortaisPage() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Erro ao salvar portal.')
+
+      const savedSite = data.site
+      const shouldAutoTest =
+        savedSite?.id &&
+        (savedSite.role === 'SOURCE' || savedSite.hasCredentials)
+
+      if (shouldAutoTest) {
+        try {
+          const testRes = await fetch(apiUrl(`/api/sites/${savedSite.id}/test`), {
+            method: 'POST',
+          })
+          const testData = await testRes.json()
+          setFeedback({
+            type: testData.ok ? 'ok' : 'err',
+            msg: testData.ok
+              ? `Portal "${savedSite.name}" salvo e conectado (${testData.message || 'OK'}).`
+              : `Portal "${savedSite.name}" salvo, mas a conexão falhou: ${testData.message || 'verifique URL e credenciais.'}`,
+          })
+        } catch {
+          setFeedback({
+            type: 'ok',
+            msg: `Portal "${savedSite.name}" salvo. Clique em Testar para validar a conexão.`,
+          })
+        }
+      } else {
+        setFeedback({
+          type: savedSite?.role !== 'SOURCE' ? 'err' : 'ok',
+          msg:
+            savedSite?.role !== 'SOURCE'
+              ? `Portal "${savedSite.name}" salvo, mas ainda falta informar usuário e Senha de Aplicativo/API para enviar matérias.`
+              : `Portal "${savedSite.name}" salvo.`,
+        })
+      }
+
       setSiteModalOpen(false)
-      setFeedback({ type: 'ok', msg: `Portal "${data.site.name}" salvo.` })
       await loadAll()
       window.dispatchEvent(new Event('central-shell-refresh'))
     } catch (err: any) {
@@ -699,6 +732,11 @@ export default function PortaisPage() {
                       placeholder={formKind === 'WEBCO_ADMIN' ? '••••••••' : 'xxxx xxxx xxxx xxxx'}
                       className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                     />
+                    {formKind === 'WORDPRESS' && (
+                      <p className="text-[10px] text-slate-500 mt-1">
+                        Não é a senha comum do login. Gere em <strong>Usuários → Perfil → Senhas de Aplicativo</strong> no WP-Admin.
+                      </p>
+                    )}
                   </div>
                 </div>
                 )}

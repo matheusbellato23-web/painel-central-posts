@@ -793,13 +793,26 @@ export default function PostEditorForm({
 
       if (options.dispatchNow) {
         const results = Array.isArray(data.dispatchResults) ? data.dispatchResults : []
-        const okCount = results.filter((r: any) => r.state !== 'FAILED').length
-        const failCount = results.filter((r: any) => r.state === 'FAILED').length
-        setSuccess(
-          failCount > 0
-            ? `Matéria salva! Enviada para ${okCount} portal(is) e ${failCount} falha(s) — confira os detalhes abaixo.`
-            : `Matéria salva e enviada para ${okCount} portal(is) com sucesso.`
-        )
+        const okResults = results.filter((r: any) => r.state !== 'FAILED')
+        const failResults = results.filter((r: any) => r.state === 'FAILED')
+        if (failResults.length > 0) {
+          const failSummary = failResults
+            .map((r: any) => {
+              const sName =
+                r.site?.name ||
+                targetSites.find((s) => s.id === r.siteId)?.name ||
+                'Portal'
+              return `${sName}: ${r.errorMessage || 'falha no envio'}`
+            })
+            .join(' | ')
+          setError(
+            okResults.length > 0
+              ? `Salva e enviada para ${okResults.length} portal(is), mas falhou em ${failResults.length}: ${failSummary}`
+              : `Falha ao enviar para ${failResults.length} portal(is): ${failSummary}`
+          )
+        } else {
+          setSuccess(`Matéria salva e enviada para ${okResults.length} portal(is) com sucesso.`)
+        }
       } else {
         setSuccess(
           options.mode === 'draft'

@@ -2,7 +2,9 @@ export function normalizeBaseUrl(raw: string): string {
   const trimmed = (raw || '').trim()
   if (!trimmed) return ''
   const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-  return withProto.replace(/\/+$/, '')
+  return withProto
+    .replace(/\/(wp-admin|wp-login\.php|wp-json)(\/.*)?$/i, '')
+    .replace(/\/+$/, '')
 }
 
 export function isAllowedRemoteUrl(rawUrl: string): boolean {

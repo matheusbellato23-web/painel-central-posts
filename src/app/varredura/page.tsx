@@ -726,10 +726,16 @@ export default function VarreduraPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleQuickReplicate(post)}
+                        title={`Enviar rascunho somente para ${
+                          targetSites.find((s) => s.id === checkTargetId)?.name || 'este destino'
+                        }`}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-primary hover:bg-primary-dark text-white text-[11px] font-semibold disabled:opacity-50"
                       >
                         <Send size={11} />
-                        <span>Enviar Rascunho</span>
+                        <span>
+                          Rascunho →{' '}
+                          {targetSites.find((s) => s.id === checkTargetId)?.name || 'Destino'}
+                        </span>
                       </button>
                     )}
                   </div>
