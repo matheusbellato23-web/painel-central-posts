@@ -113,12 +113,14 @@ async function wpFetchJson<T>(
 export async function fetchWpSiteInfo(baseUrl: string) {
   const clean = normalizeBaseUrl(baseUrl)
   const { data } = await wpFetchJson<any>(`${clean}/wp-json`, {}, 15000)
+  const namespaces: string[] = Array.isArray(data?.namespaces) ? data.namespaces : []
   return {
     name: decodeHtmlEntities(data?.name || clean),
     description: decodeHtmlEntities(data?.description || ''),
     url: data?.url || clean,
-    hasWpV2: Array.isArray(data?.namespaces) && data.namespaces.includes('wp/v2'),
+    hasWpV2: namespaces.includes('wp/v2'),
     hasAppPasswords: Boolean(data?.authentication?.['application-passwords']),
+    hasWordfence: namespaces.some((n) => String(n).startsWith('wordfence')),
   }
 }
 
@@ -644,8 +646,14 @@ export async function testWpConnection(
   } catch (err: any) {
     let friendly = err.message || 'Falha de autenticação no WordPress.'
     if (err.status === 401 || err.status === 403) {
-      friendly =
-        'Credenciais rejeitadas (401/403). Use uma Senha de Aplicativo gerada em Usuários → Perfil → Senhas de Aplicativo no WordPress.'
+      if (!siteInfo.hasAppPasswords) {
+        friendly = siteInfo.hasWordfence
+          ? 'As Senhas de Aplicativo estão desativadas neste WordPress (Wordfence detectado). No WP-Admin do site, vá em Wordfence → Login Security → Settings, desative "Disable WordPress application passwords" e gere a senha em Usuários → Perfil.'
+          : 'As Senhas de Aplicativo estão desativadas na REST API deste WordPress. Habilite Application Passwords (verifique plugins de segurança ou HTTPS) e gere a senha em Usuários → Perfil.'
+      } else {
+        friendly =
+          'Credenciais rejeitadas (401/403). Use uma Senha de Aplicativo gerada em Usuários → Perfil → Senhas de Aplicativo no WordPress (em servidor Apache, confirme também se o cabeçalho HTTP Authorization não está bloqueado no .htaccess).'
+      }
     }
     return {
       ok: false,
